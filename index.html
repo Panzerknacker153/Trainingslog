@@ -53,6 +53,15 @@ h3{font-size:17px;font-weight:700;margin:0}
 @media (max-width:400px){ .seg .lg{display:none} .seg .sh{display:inline} .hide-narrow{display:none} }
 .seg button{white-space:nowrap}
 .sechead .link svg{width:16px;height:16px}
+.seg .themebtn{display:flex;align-items:center;justify-content:center;gap:6px}
+.seg .themebtn svg{width:17px;height:17px;flex:none}
+.wkgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;text-align:center}
+.wkgrid div{display:flex;flex-direction:column;gap:2px;background:var(--bg);border-radius:12px;padding:8px 2px}
+.wkgrid b{font-family:var(--display);font-size:22px;line-height:1.05;font-variant-numeric:tabular-nums;white-space:nowrap}
+.wkgrid span{font-size:11.5px;color:var(--muted)}
+.backupb{display:flex;flex-direction:column;gap:6px}
+.backupb .bbtns{display:flex;gap:14px;align-items:center}
+.backupb .btn svg{width:17px;height:17px}
 .lastlist{display:flex;flex-direction:column;gap:12px}
 .lastw{display:flex;flex-direction:column;gap:2px}
 .lastrep{align-self:flex-end;display:flex;align-items:center;gap:4px;font-size:14px;padding:4px 6px;min-height:32px}
@@ -248,7 +257,9 @@ body.reorder-ex #v-train .card.ex > :not(.exhead){display:none}
 .pielegend li .small{text-align:right;font-variant-numeric:tabular-nums}
 .pielegend li.zero{opacity:.45}
 @media (max-width:360px){.pie{grid-template-columns:1fr;justify-items:center}}
-.bwform{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) auto;gap:8px;align-items:end}
+.bwform{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:8px;align-items:end}
+.bwform .btn{grid-column:1 / -1}
+.bwform input{min-height:46px}
 .bwform label{display:flex;flex-direction:column;gap:4px;min-width:0}
 .hs{border-color:#d9d3fc}
 .hsmain{display:flex;gap:14px;align-items:center}
@@ -547,7 +558,7 @@ html[data-theme="dark"] .trendtxt i.lg-trend{background:#9d8fff}
 
 <script>
 /* Trainingslog · GitHub-Version */
-const APP_VERSION = "2026-12-07 (8)";
+const APP_VERSION = "2026-12-07 (10)";
 window.addEventListener("error", e => showFatal(e.message + (e.lineno ? " (Zeile " + e.lineno + ")" : "")));
 window.addEventListener("unhandledrejection", e => showFatal(String(e.reason && e.reason.message || e.reason)));
 function showFatal(msg){
@@ -1490,6 +1501,18 @@ function ask(msg, yes = "OK"){
     $("#dlg-yes").onclick = () => done(true); $("#dlg-no").onclick = () => done(false);
   });
 }
+/* Rückfrage mit Textfeld (z. B. Planname) */
+function askText(msg, def = "", yes = "OK"){
+  return new Promise(res => {
+    $("#dlg-msg").innerHTML = `<label class="lbl" for="dlg-in" style="display:flex;flex-direction:column;gap:8px">${esc(msg)}<input id="dlg-in" value="${esc(def)}" autocomplete="off"></label>`;
+    $("#dlg-yes").textContent = yes; $("#toast").classList.remove("on");
+    const o = $("#dlg"); o.classList.add("on");
+    const inp = $("#dlg-in"); setTimeout(() => { inp.focus(); inp.select(); }, 50);
+    const done = v => { o.classList.remove("on"); $("#dlg-yes").onclick = $("#dlg-no").onclick = null; inp.onkeydown = null; res(v); };
+    $("#dlg-yes").onclick = () => done(inp.value); $("#dlg-no").onclick = () => done(null);
+    inp.onkeydown = e => { if(e.key === "Enter"){ e.preventDefault(); done(inp.value); } };
+  });
+}
 let sheetRender = null;
 /* Fenster nach unten wischen zum Schließen (am Griff, an der Kopfzeile oder wenn der Inhalt ganz oben ist) */
 (function(){
@@ -1614,6 +1637,46 @@ function intTile(p, extra = ""){
 }
 function fmtPct(p){ return p == null ? "–" : fmt(p,0) + " %"; }
 function planLastDate(pid){ const w = S.workouts.find(x => x.planId === pid); return w ? w.date : null; }
+/* ---------- Backup-Erinnerung (nur wenn die Daten lokal auf dem Gerät liegen) ---------- */
+function daysSince(d){ return d ? Math.floor((Date.now() - parseD(d).getTime()) / 864e5) : null; }
+function backupDue(){
+  if(DB.mode !== "local" || !S.workouts.length) return false;
+  if(S.settings.backupSnooze === todayStr()) return false;
+  const lb = S.settings.lastBackup;
+  if(!lb) return S.workouts.length >= 2;
+  return daysSince(lb) >= 7 && S.workouts.some(w => w.date > lb);
+}
+function backupBanner(){
+  const lb = S.settings.lastBackup, n = lb ? S.workouts.filter(w => w.date > lb).length : S.workouts.length;
+  return `<div class="banner backupb" role="status"><b>${lb ? `Letztes Backup vor ${daysSince(lb)} Tagen` : "Noch kein Backup"}</b>
+    <span>${n} ${plural(n,"Training ist","Trainings sind")} nur auf diesem Gerät gespeichert. Sichere sie jetzt, damit bei einem Handywechsel nichts verloren geht.</span>
+    <span class="bbtns"><button class="btn primary sm" data-act="backup-now">${icon("dl")} Jetzt sichern</button><button class="link" data-act="backup-later">Später</button></span></div>`;
+}
+function markBackup(){ S.settings.lastBackup = todayStr(); S.settings.backupSnooze = null; saveSettings(); if(S.tab === "prog") renderProg(); }
+/* unter „Daten sichern“: Erinnerung, wenn fällig, sonst Datum des letzten Backups */
+function backupInfo(){
+  if(DB.mode !== "local") return "";
+  if(backupDue()) return backupBanner();
+  const lb = S.settings.lastBackup;
+  return lb ? `<span class="small">Letztes Backup: <b>${esc(fmtDate(lb))}</b>${daysSince(lb) ? ` (vor ${daysSince(lb)} ${plural(daysSince(lb), "Tag", "Tagen")})` : " (heute)"}</span>` : "";
+}
+/* Wochenrückblick: diese Woche vs. gleicher Zeitraum der Vorwoche (Mo bis heute) */
+function weekSummary(){
+  const now = new Date(), ws = weekStart(now), dayIdx = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - ws) / 864e5);
+  const prevStart = addDays(ws, -7), prevEnd = addDays(prevStart, dayIdx);
+  const inR = (w, a, b) => { const d = parseD(w.date); return d >= a && d <= b; };
+  const cur = S.workouts.filter(w => inR(w, ws, now)), prev = S.workouts.filter(w => inR(w, prevStart, prevEnd));
+  const vol = l => l.reduce((t, w) => t + wStats(w).vol, 0), sets = l => l.reduce((t, w) => t + wStats(w).work, 0);
+  const cv = vol(cur), pv = vol(prev), diff = pv > 0 ? (cv / pv - 1) * 100 : null;
+  return {n: cur.length, vol: cv, sets: sets(cur), prs: cur.reduce((t, w) => t + wStats(w).prs, 0), diff, prevN: prev.length};
+}
+function weekCard(){
+  if(!S.workouts.length) return "";
+  const k = weekSummary(), cls = k.diff == null ? "" : k.diff > 0.5 ? "up" : k.diff < -0.5 ? "down" : "";
+  return `<section class="card weekcard" aria-label="Diese Woche"><div class="row"><h3>Diese Woche</h3>${k.diff != null && k.n ? `<span class="progchip ${cls}">${icon(k.diff >= 0 ? "up" : "down")} ${k.diff >= 0 ? "+" : ""}${fmt(k.diff,0)} %</span>` : ""}</div>
+    <div class="wkgrid"><div><b>${k.n}</b><span>${plural(k.n,"Training","Trainings")}</span></div><div><b>${k.vol >= 1000 ? fmt(k.vol/1000, k.vol >= 100000 ? 0 : 1) + " t" : fmt(k.vol,0) + " kg"}</b><span>Volumen</span></div><div><b>${k.sets}</b><span>Arbeitssätze</span></div><div><b>${k.prs}</b><span>${plural(k.prs,"PR","PRs")}</span></div></div>
+    <span class="small">${k.diff == null ? (k.prevN ? "" : "Vergleich zur Vorwoche (Montag bis heute) erscheint, sobald es dort Trainings gibt.") : `Volumen im Vergleich zur Vorwoche, jeweils Montag bis heute.`}</span></section>`;
+}
 function renderStart(){
   const lv = levelInfo(totalXP()), st = streakInfo();
   let next = null;
@@ -1621,8 +1684,8 @@ function renderStart(){
   const last = S.workouts[0];
   let html = `<header class="top"><div><span class="sub">${esc(longDate(new Date()))}</span><h1>Neues Training</h1></div></header>
   <div class="chips"><span class="chip acc">Level ${lv.level} · ${esc(lv.rank)}</span><span class="chip ${st.cur ? "ok" : ""}">${icon("flame")} ${st.cur} ${plural(st.cur,"Woche","Wochen")} Serie</span><span class="chip">${st.thisWeek} von ${st.goal} diese Woche</span></div>
-  ${DB.mode === "local" ? `<div class="banner">Deine Daten liegen nur auf diesem Gerät. Sichere sie regelmäßig unter Fortschritt → Daten sichern.</div>` : ""}
   <button class="hero" data-act="start-free"><span class="ic">${icon("plus")}</span><span><b>Freies Training starten</b><span>Übungen spontan auswählen</span></span></button>
+  ${weekCard()}
   <div class="sechead"><h2>Aus Plan starten</h2><button class="link" data-act="tab" data-tab="plans">Pläne verwalten</button></div>`;
   if(S.plans.length){
     html += S.plans.map(p => { const ld = planLastDate(p.id); return `<button class="planbtn" data-act="start-plan" data-id="${esc(p.id)}">
@@ -2313,6 +2376,20 @@ function confetti(count = 60){
   }
   document.body.appendChild(box); setTimeout(() => box.remove(), 3400);
 }
+/* Training als Plan speichern: gleiche Übungen, Anzahl Aufwärm- und Arbeitssätze, typische Wiederholungen */
+async function workoutToPlan(id){
+  const w = S.workouts.find(x => x.id === id); if(!w) return;
+  const def = w.planName ? `${w.planName} (Kopie)` : `Training vom ${fmtShort(w.date)}`;
+  const name = await askText("Name für den neuen Plan", def, "Plan speichern");
+  if(name == null) return;
+  const items = w.exercises.map(ex => {
+    const t = isTime(ex.name), work = ex.sets.filter(isWork);
+    const vals = work.map(st => t ? st.t : st.r).filter(v => v > 0).sort((a,b) => a-b);
+    const med = vals.length ? vals[Math.floor(vals.length/2)] : (t ? 30 : 10);
+    return {name:ex.name, warm: ex.sets.filter(st => st.type === "w").length, sets: Math.max(1, work.length), reps: med};
+  });
+  try{ await put("p-" + uid(), {kind:"p", name: name.trim() || def, items}); closeSheet(); toast(`Plan „${name.trim() || def}“ gespeichert.`); }catch(e){ toast(failMsg(e)); }
+}
 /* Älteres Training duplizieren: gleiche Übungen und Sätze, alte Werte als Vorschlag */
 function duplicateWorkout(id){
   const w = S.workouts.find(x => x.id === id); if(!w) return;
@@ -2486,13 +2563,13 @@ async function addCustom(){
 /* ---------- Dunkelmodus ---------- */
 const THEME_MQ = window.matchMedia ? matchMedia("(prefers-color-scheme: dark)") : null;
 function applyTheme(){
+  if(S.settings.theme === "auto"){ S.settings.theme = THEME_MQ && THEME_MQ.matches ? "dark" : "light"; }
   const t = S.settings.theme || "light";
   const dark = t === "dark" || (t === "auto" && !!THEME_MQ && THEME_MQ.matches);
   document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
   const m = document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute("content", dark ? "#0e1014" : "#f3f4f6");
   try{ localStorage.setItem("tl2-theme", t); }catch(e){}
 }
-if(THEME_MQ){ const f = () => { if((S.settings.theme || "light") === "auto") applyTheme(); }; THEME_MQ.addEventListener ? THEME_MQ.addEventListener("change", f) : THEME_MQ.addListener(f); }
 function setTheme(v){ S.settings.theme = v; applyTheme(); saveSettings(); renderProg(); }
 function saveSettings(){ const {id, updatedAt, ...rest} = S.settings; put("settings", {kind:"settings", ...rest}).catch(e => toast(failMsg(e))); }
 
@@ -2502,8 +2579,10 @@ function saveSettings(){ const {id, updatedAt, ...rest} = S.settings; put("setti
 function renderHist(){
   const v = $("#v-hist");
   if(!S.loaded){ v.innerHTML = `<header class="top"><div><h1>Verlauf</h1></div></header><p class="muted">Lädt deine Trainings …</p>`; return; }
-  const monthN = S.workouts.filter(w => w.date.slice(0,7) === todayStr().slice(0,7)).length;
-  let html = `<header class="top"><div><span class="sub">${monthN} ${plural(monthN,"Training","Trainings")} in diesem Monat</span><h1>Verlauf</h1></div>
+  const monthN = S.workouts.filter(w => w.date.slice(0,7) === todayStr().slice(0,7)).length, wst = streakInfo();
+  const monName = new Date().toLocaleDateString("de-DE", {month:"short"});
+  const subTxt = `Diese Woche ${wst.thisWeek}/${wst.goal}${monthN ? ` · ${monName} ${monthN}` : ""}`;
+  let html = `<header class="top"><div><span class="sub">${esc(subTxt)}</span><h1>Verlauf</h1></div>
     <div class="seg" role="tablist"><button role="tab" aria-selected="${S.histMode==="list"}" class="${S.histMode==="list"?"on":""}" data-act="hist-mode" data-m="list">Liste</button><button role="tab" aria-selected="${S.histMode==="cal"}" class="${S.histMode==="cal"?"on":""}" data-act="hist-mode" data-m="cal">Kalender</button></div></header>`;
   if(!S.workouts.length){
     html += `<div class="card"><p class="muted">Noch keine Trainings gespeichert. Starte dein erstes unter „Training“.</p>${homescreenHelp()}</div>`;
@@ -2511,15 +2590,19 @@ function renderHist(){
   }
   if(S.histMode === "cal") html += renderCal();
   else {
-    const F = "all", SO = S.histSort || "new";
+    const F = "all", SO = S.histSort || "new", HX = S.histEx || "";
+    const exOpts = [...allExerciseNames().values()].sort((a,b) => b.n - a.n || a.name.localeCompare(b.name, "de"));
     html += `<div class="card histctl">
+      <div class="row"><label class="lbl" for="hist-ex">Übung</label>
+        <select id="hist-ex" style="width:auto;max-width:68%"><option value="">Alle Übungen</option>${exOpts.map(e => `<option value="${esc(key(e.name))}" ${HX === key(e.name) ? "selected" : ""}>${esc(e.name)} (${e.n})</option>`).join("")}</select></div>
       <div class="row"><label class="lbl" for="hist-sort">Sortieren</label>
         <select id="hist-sort" style="width:auto"><option value="new" ${SO==="new"?"selected":""}>Neueste zuerst</option><option value="old" ${SO==="old"?"selected":""}>Älteste zuerst</option><option value="effd" ${SO==="effd"?"selected":""}>Effizienz: höchste zuerst</option><option value="effa" ${SO==="effa"?"selected":""}>Effizienz: niedrigste zuerst</option></select></div>
     </div>`;
-    let ws = S.workouts.filter(w => { if(F === "all") return true; const e = effFor(w).total; return F === "hi" ? e >= 80 : F === "mid" ? e >= 50 && e < 80 : e < 50; });
+    let ws = S.workouts.filter(w => { if(HX && !w.exercises.some(e => key(e.name) === HX)) return false; if(F === "all") return true; const e = effFor(w).total; return F === "hi" ? e >= 80 : F === "mid" ? e >= 50 && e < 80 : e < 50; });
     if(SO === "old") ws = [...ws].reverse();
     if(SO === "effd" || SO === "effa") ws = [...ws].sort((a,b) => (SO === "effd" ? 1 : -1) * (effFor(b).total - effFor(a).total) || b.date.localeCompare(a.date));
-    if(!ws.length) html += `<p class="muted" style="padding:0 4px">Keine Trainings in diesem Effizienz-Bereich.</p>`;
+    if(HX){ const nm = (exOpts.find(e => key(e.name) === HX) || {}).name || ""; html += `<div class="row" style="padding:0 4px"><span class="small">${ws.length} ${plural(ws.length,"Training","Trainings")} mit <b>${esc(nm)}</b></span><button class="link" data-act="hist-ex-clear">Filter entfernen</button></div>`; }
+    if(!ws.length) html += `<p class="muted" style="padding:0 4px">Keine Trainings gefunden.</p>`;
     let cur = "";
     for(const w of ws){
       if(SO === "new" || SO === "old"){ const m = parseD(w.date).toLocaleDateString("de-DE", {month:"long", year:"numeric"}); if(m !== cur){ const cnt = ws.filter(x => x.date.slice(0,7) === w.date.slice(0,7)).length; html += `<div class="month mhead"><span>${esc(m)}</span><span class="mcount">${cnt} ${plural(cnt,"Training","Trainings")}</span></div>`; cur = m; } }
@@ -2624,7 +2707,7 @@ function renderWorkoutDetail(id){
   ${exHtml}
   ${effSection(w)}
   <button class="btn primary wide" data-act="dup-w" data-id="${esc(w.id)}">${icon("copy")} Dieses Training erneut starten</button>
-  <div class="exbtns"><button class="btn plain sm" data-act="edit-w" data-id="${esc(w.id)}">${icon("edit")} Bearbeiten</button><button class="btn danger sm" data-act="del-w" data-id="${esc(w.id)}">${icon("trash")} Löschen</button></div>`;
+  <div class="exbtns"><button class="btn plain sm" data-act="w-to-plan" data-id="${esc(w.id)}">${icon("plan")} Als Plan speichern</button><button class="btn plain sm" data-act="edit-w" data-id="${esc(w.id)}">${icon("edit")} Bearbeiten</button><button class="btn danger sm" data-act="del-w" data-id="${esc(w.id)}">${icon("trash")} Löschen</button></div>`;
 }
 function csvCell(v){ const s = String(v ?? ""); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s; }
 function buildCSV(){
@@ -2640,16 +2723,16 @@ async function doExport(t){
   const filename = `trainingslog-${todayStr()}.${t}`;
   let dl = null;
   try{ dl = window.claude && window.claude.use ? await window.claude.use("downloads") : null; }catch(e){}
-  if(dl){ try{ await dl.save({filename, data}); toast("Export bereit."); return; }catch(e){ if(e && /declin|cancel|abort/i.test(String(e.code||e.message||""))) return; } }
+  if(dl){ try{ await dl.save({filename, data}); toast("Export bereit."); if(t === "json") markBackup(); return; }catch(e){ if(e && /declin|cancel|abort/i.test(String(e.code||e.message||""))) return; } }
   const type = t === "csv" ? "text/csv" : "application/json";
   try{
     const file = new File([data], filename, {type});
-    if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], title:filename}); return; }
+    if(navigator.canShare && navigator.canShare({files:[file]})){ await navigator.share({files:[file], title:filename}); if(t === "json") markBackup(); return; }
   }catch(e){ if(e && e.name === "AbortError") return; }
   try{
     const url = URL.createObjectURL(new Blob([data], {type}));
     const a = document.createElement("a"); a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 4000); toast("Datei wird gespeichert."); return;
+    setTimeout(() => URL.revokeObjectURL(url), 4000); toast("Datei wird gespeichert."); if(t === "json") markBackup(); return;
   }catch(e){}
   try{ await navigator.clipboard.writeText(data); toast("Download nicht möglich. Die Daten wurden stattdessen in die Zwischenablage kopiert."); }
   catch(e){ toast("Export wird hier nicht unterstützt. Öffne die App im Browser und versuch es erneut."); }
@@ -3394,7 +3477,7 @@ async function wipeAll(){
   }catch(e){ toast("Löschen hat nicht vollständig geklappt. " + failMsg(e)); }
   finally{ wiping = false; }
 }
-function exportCard(){ return `<section class="card"><h3>Daten sichern</h3><p class="muted">Sichere alle Daten als JSON-Backup (z. B. in iCloud Drive) oder als CSV für Excel. Mit dem Backup holst du alles auf ein neues Handy zurück.</p>
+function exportCard(){ return `<section class="card"><h3>Daten sichern</h3>${backupInfo()}<p class="muted">Sichere alle Daten als JSON-Backup (z. B. in iCloud Drive) oder als CSV für Excel. Mit dem Backup holst du alles auf ein neues Handy zurück.</p>
     <div class="exbtns"><button class="btn plain sm" data-act="export" data-t="json">${icon("dl")} Backup (JSON)</button><button class="btn plain sm" data-act="export" data-t="csv">${icon("dl")} CSV</button></div>
     <label class="btn soft sm" for="import-file" style="align-self:flex-start;cursor:pointer">${icon("up")} Backup wiederherstellen</label>
     <input type="file" id="import-file" accept=".json,application/json" style="position:absolute;left:-9999px"></section>`; }
@@ -3417,10 +3500,10 @@ async function importBackup(file){
 }
 document.addEventListener("change", e => { if(e.target.id === "import-file" && e.target.files && e.target.files[0]){ importBackup(e.target.files[0]); e.target.value = ""; } });
 function settingsCard(){
-  const th = S.settings.theme || "light";
+  const th = S.settings.theme === "dark" ? "dark" : "light";
   return `<section class="card"><h3>Einstellungen</h3>
     <span class="lbl">Dunkelmodus</span>
-    <div class="seg" role="radiogroup" aria-label="Dunkelmodus">${[["light","Aus"],["dark","An"],["auto","Wie iPhone"]].map(([v,l]) => `<button role="radio" aria-checked="${th===v}" class="${th===v?"on":""}" data-act="set-theme" data-v="${v}">${v === "dark" ? icon("moon") + " " : v === "light" ? icon("sun") + " " : ""}${l}</button>`).join("")}</div>
+    <div class="seg" role="radiogroup" aria-label="Dunkelmodus">${[["light","Aus","sun"],["dark","An","moon"]].map(([v,l,ic]) => `<button role="radio" aria-checked="${th===v}" class="${th===v?"on":""} themebtn" data-act="set-theme" data-v="${v}">${icon(ic)}<span>${l}</span></button>`).join("")}</div>
     <label class="lbl" for="set-goal">Wochenziel für deine Serie</label>
     <select id="set-goal">${[1,2,3,4,5,6,7].map(n => `<option value="${n}" ${S.settings.weeklyGoal==n?"selected":""}>${n} ${plural(n,"Training","Trainings")} pro Woche</option>`).join("")}</select>
     <label class="lbl" for="set-rir">RIR (Reps in Reserve) bei Arbeitssätzen</label>
@@ -3440,6 +3523,7 @@ document.addEventListener("change", e => {
   if(e.target.id === "cx-group" && $("#cx-p") && PATTERN_FOR_GROUP[e.target.value]) $("#cx-p").value = PATTERN_FOR_GROUP[e.target.value];
   if(e.target.id === "set-goal"){ S.settings.weeklyGoal = +e.target.value; saveSettings(); renderAll(); }
   if(e.target.id === "hist-sort"){ S.histSort = e.target.value; renderHist(); }
+  if(e.target.id === "hist-ex"){ S.histEx = e.target.value; renderHist(); }
   if(e.target.id === "set-rir"){ S.settings.rirRequired = e.target.value === "req"; saveSettings(); renderAll(); }
   if(e.target.id === "set-formula"){ S.settings.formula = e.target.value; saveSettings(); renderAll(); }
 });
@@ -3594,6 +3678,10 @@ document.addEventListener("click", async e => {
     case "save-w": saveWorkout(); break;
     case "open-w": openSheet(() => renderWorkoutDetail(b.dataset.id)); break;
     case "edit-w": editWorkout(b.dataset.id); break;
+    case "w-to-plan": workoutToPlan(b.dataset.id); break;
+    case "hist-ex-clear": S.histEx = ""; renderHist(); break;
+    case "backup-now": doExport("json"); break;
+    case "backup-later": S.settings.backupSnooze = todayStr(); saveSettings(); renderProg(); break;
     case "del-w": {
       const w = S.workouts.find(x => x.id === b.dataset.id); if(!w) return;
       if(!(await ask(`Training vom ${fmtDate(w.date)} endgültig löschen?`, "Löschen"))) return;
