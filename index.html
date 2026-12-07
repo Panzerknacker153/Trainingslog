@@ -62,6 +62,10 @@ h3{font-size:17px;font-weight:700;margin:0}
 .backupb{display:flex;flex-direction:column;gap:6px}
 .backupb .bbtns{display:flex;gap:14px;align-items:center}
 .backupb .btn svg{width:17px;height:17px}
+.dacts{display:flex;flex-direction:column;gap:8px}
+.dacts .exbtns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.dacts .exbtns .btn{flex-direction:column;gap:3px;min-height:58px;padding:6px 4px;font-size:13.5px;line-height:1.15;min-width:0;text-align:center}
+.dacts .exbtns .btn svg{width:20px;height:20px}
 .lastlist{display:flex;flex-direction:column;gap:12px}
 .lastw{display:flex;flex-direction:column;gap:2px}
 .lastrep{align-self:flex-end;display:flex;align-items:center;gap:4px;font-size:14px;padding:4px 6px;min-height:32px}
@@ -558,7 +562,7 @@ html[data-theme="dark"] .trendtxt i.lg-trend{background:#9d8fff}
 
 <script>
 /* Trainingslog · GitHub-Version */
-const APP_VERSION = "2026-12-07 (10)";
+const APP_VERSION = "2026-12-07 (11)";
 window.addEventListener("error", e => showFatal(e.message + (e.lineno ? " (Zeile " + e.lineno + ")" : "")));
 window.addEventListener("unhandledrejection", e => showFatal(String(e.reason && e.reason.message || e.reason)));
 function showFatal(msg){
@@ -2691,7 +2695,7 @@ function renderWorkoutDetail(id){
     const rows = ex.sets.map(st => {
       const lab = st.type === "w" ? "W" : st.type === "d" ? "D" : String(++n);
       const main = t ? `${st.t ? fmtSec(st.t) : "–"}${st.w > 0 ? ` <span class="small">+${fmt(st.w)} kg</span>` : ""}`
-        : `${st.r != null ? fmt(st.r,0) : "–"} Wdh.${st.w > 0 ? ` <span class="dsw">× ${fmt(st.w)} kg</span>` : ""}`;
+        : `${st.w > 0 ? `${bwFactor(ex.name) ? "+" : ""}${fmt(st.w)} kg <span class="dsw">×</span> ` : ""}${st.r != null ? fmt(st.r,0) : "–"} Wdh.`;
       const pct = ref && st.w > 0 && st.type !== "w" ? `<span class="${intCls(st.w/ref*100)}">${fmt(st.w/ref*100,0)} %</span>` : "";
       return `<div class="dset ${st.type === "w" ? "warm" : ""}"><span class="dlab ${st.type}">${lab}</span><span class="dmain">${main}${st.pr ? ` <span class="prstar">${icon("star")}</span>` : ""}</span><span class="drir">${!t && st.type !== "w" ? (st.rir != null ? "RIR " + rirShow(st.rir) : "RIR –") : ""}</span><span class="dpct">${pct}</span></div>`;
     }).join("");
@@ -2703,11 +2707,11 @@ function renderWorkoutDetail(id){
     </section>`;
   }).join("");
   return `${S.ddBack ? `<button class="link" data-act="dd-back" style="align-self:flex-start;display:flex;align-items:center;gap:2px">${icon("back")} Zurück zur Statistik ${esc(S.ddBack.name)}</button>` : ""}<div class="row"><div class="grow"><span class="small">${esc(fmtDate(w.date,{weekday:"long",day:"numeric",month:"long",year:"numeric"}))}</span><h2 style="font-size:28px">${esc(w.planName || "Freies Training")}</h2></div><div class="dhright">${w.durationMin ? `<span class="ddur">${icon("clock")}${fmt(w.durationMin,0)} min</span>` : ""}<button class="icon" data-act="close-sheet" aria-label="Schließen">${icon("x")}</button></div></div>
+  <div class="dacts"><button class="btn primary wide" data-act="dup-w" data-id="${esc(w.id)}">${icon("copy")} Dieses Training erneut starten</button>
+  <div class="exbtns"><button class="btn plain sm" data-act="w-to-plan" data-id="${esc(w.id)}">${icon("plan")}<span>Plan speichern</span></button><button class="btn plain sm" data-act="edit-w" data-id="${esc(w.id)}">${icon("edit")}<span>Bearbeiten</span></button><button class="btn danger sm delbtn" data-act="del-w" data-id="${esc(w.id)}" >${icon("trash")}<span>Löschen</span></button></div></div>
   ${w.note ? `<p class="hint">${esc(w.note)}</p>` : ""}
   ${exHtml}
-  ${effSection(w)}
-  <button class="btn primary wide" data-act="dup-w" data-id="${esc(w.id)}">${icon("copy")} Dieses Training erneut starten</button>
-  <div class="exbtns"><button class="btn plain sm" data-act="w-to-plan" data-id="${esc(w.id)}">${icon("plan")} Als Plan speichern</button><button class="btn plain sm" data-act="edit-w" data-id="${esc(w.id)}">${icon("edit")} Bearbeiten</button><button class="btn danger sm" data-act="del-w" data-id="${esc(w.id)}">${icon("trash")} Löschen</button></div>`;
+  ${effSection(w)}`;
 }
 function csvCell(v){ const s = String(v ?? ""); return /[;"\n]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s; }
 function buildCSV(){
