@@ -640,7 +640,7 @@ html[data-theme="dark"] .bmleg2 .t1{background:#4a4285}html[data-theme="dark"] .
 
 <script>
 /* Trainingslog · GitHub-Version */
-const APP_VERSION = "2026-12-14 (35)";
+const APP_VERSION = "V14.12.2026.22.03.37";
 window.addEventListener("error", e => showFatal(e.message + (e.lineno ? " (Zeile " + e.lineno + ")" : "")));
 window.addEventListener("unhandledrejection", e => showFatal(String(e.reason && e.reason.message || e.reason)));
 function showFatal(msg){
@@ -1543,8 +1543,9 @@ function areaSVG(id){
   /* Nur bei 1 Monat: Linie beginnt an der y-Achse, mit dem Wert der Vorwoche (o.lead), sonst mit dem ersten Wert. Sonst startet sie beim ersten Wert. */
   const P = pts.map(p => [X(p.t), Y(p.y)]);
   if(o.period === "1m" && P.length && P[0][0] > PL + 0.5) P.unshift([PL, Y(o.lead != null ? o.lead : pts[0].y)]);
-  /* Kraftentwicklung bei 1 Jahr / Gesamt: liegt der erste Wert über 0, startet die Linie bei 0 (Monatsanfang) */
-  if(o.zeroStart != null && pts.length && pts[0].y > 0) P.unshift([X(o.zeroStart), Y(0)]);
+  /* Kraftentwicklung: die Linie startet immer bei 0 % – bei 3/6 Monaten am Anfang der ersten Woche,
+     bei 1 Jahr / Gesamt am Anfang des ersten Monats, bei 1 Monat direkt an der y-Achse (über o.lead = 0) */
+  if(o.zeroStart != null && pts.length && pts[0].y !== 0 && X(o.zeroStart) < P[0][0] - 0.5) P.unshift([X(o.zeroStart), Y(0)]);
   const line = smoothPath(P);
   let col = "#8b7cf6", dot = "#6d5ce8";
   if(o.posneg){
@@ -3941,7 +3942,7 @@ function strengthCard(P){
     head = `<span class="progchip ${cls}">${icon(diff >= 0 ? "up" : "down")} ${diff > 0 ? "+" : diff < 0 ? "−" : "±"}${fmt(Math.abs(diff),1)} %</span>`;
   }
   return `<section class="card"><div class="row"><h3>Kraftentwicklung</h3>${head}</div>
-    ${chart("strength", pts.map(p => ({label: lab(p.b), t: Math.min(Date.now(), (monthly ? new Date(p.b + "-15T12:00:00") : addDays(parseD(p.b), 3)).getTime()), y: Math.round((p.y - 100)*10)/10, sub: `${p.n} ${plural(p.n, "Übung", "Übungen")} trainiert`})), {area:true, noTrend:true, period:P, zeroStart: (P === "12m" || P === "all") && pts.length ? Math.max((periodStart(P) || new Date(0)).getTime(), new Date(pts[0].b + "-01T00:00:00").getTime()) : null, t0:(periodStart(P) || parseD(pts.length ? (monthly ? pts[0].b + "-01" : pts[0].b) : todayStr())).getTime(), t1:parseD(todayStr()).getTime(), posneg:true, fmt:v => fmt(v,1) + " %", capFmt:v => (v > 0 ? "+" : v < 0 ? "−" : "±") + fmt(Math.abs(v),1) + " %", tick:v => (v > 0 ? "+" : v < 0 ? "−" : "") + fmt(Math.abs(v),0) + " %", ptColor:v => v >= 0 ? "var(--ok)" : "var(--danger)", trendUnit: monthly ? "Monat" : "Woche", aria:"Kraftentwicklung in Prozent im Vergleich zum Start", empty:"Sobald du in diesem Zeitraum trainierst, siehst du hier, wie sich deine Kraft entwickelt."})}
+    ${chart("strength", pts.map(p => ({label: lab(p.b), t: Math.min(Date.now(), (monthly ? new Date(p.b + "-15T12:00:00") : addDays(parseD(p.b), 3)).getTime()), y: Math.round((p.y - 100)*10)/10, sub: `${p.n} ${plural(p.n, "Übung", "Übungen")} trainiert`})), {area:true, noTrend:true, period:P, zeroStart: P !== "1m" && pts.length ? Math.max((periodStart(P) || new Date(0)).getTime(), (monthly ? new Date(pts[0].b + "-01T00:00:00") : parseD(pts[0].b)).getTime()) : null, lead: P === "1m" ? 0 : null, t0:(periodStart(P) || parseD(pts.length ? (monthly ? pts[0].b + "-01" : pts[0].b) : todayStr())).getTime(), t1:parseD(todayStr()).getTime(), posneg:true, fmt:v => fmt(v,1) + " %", capFmt:v => (v > 0 ? "+" : v < 0 ? "−" : "±") + fmt(Math.abs(v),1) + " %", tick:v => (v > 0 ? "+" : v < 0 ? "−" : "") + fmt(Math.abs(v),0) + " %", ptColor:v => v >= 0 ? "var(--ok)" : "var(--danger)", trendUnit: monthly ? "Monat" : "Woche", aria:"Kraftentwicklung in Prozent im Vergleich zum Start", empty:"Sobald du in diesem Zeitraum trainierst, siehst du hier, wie sich deine Kraft entwickelt."})}
     <span class="small">0 % = dein Stand zu Beginn des Zeitraums. Im grünen Bereich bist du stärker, im roten schwächer. Gemittelt über alle Übungen: jeweils letztes bestes geschätztes 1RM im Vergleich zum ersten Wert der Übung.</span></section>`;
 }
 function hyperCard(P){
