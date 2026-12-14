@@ -562,7 +562,7 @@ html[data-theme="dark"] .trendtxt i.lg-trend{background:#9d8fff}
 
 <script>
 /* Trainingslog · GitHub-Version */
-const APP_VERSION = "2026-12-07 (11)";
+const APP_VERSION = "2026-12-14 (2)";
 window.addEventListener("error", e => showFatal(e.message + (e.lineno ? " (Zeile " + e.lineno + ")" : "")));
 window.addEventListener("unhandledrejection", e => showFatal(String(e.reason && e.reason.message || e.reason)));
 function showFatal(msg){
@@ -634,7 +634,7 @@ function plural(n, one, many){ return n === 1 ? one : many; }
 /* =========================================================
    Übungskatalog
    ========================================================= */
-const GROUPS = ["Bauch","Beine","Bizeps","Brust","Rücken","Schultern","Trizeps","Waden"];
+const GROUPS = ["Bauch","Beine","Bizeps","Brust","Glutes","Rücken","Schultern","Trizeps","Waden"];
 const CAT_RAW = `Bankdrücken|Brust|push|w
 Schrägbankdrücken (LH)|Brust|push|w
 Schrägbankdrücken (KH)|Brust|push|w
@@ -670,7 +670,10 @@ Ausfallschritte|Beine|legs|w
 Bulgarian Split Squats|Beine|legs|w
 Beinstrecker|Beine|legs|w
 Beinbeuger|Beine|legs|w
-Hip Thrust|Beine|legs|w
+Hip Thrust|Glutes|legs|w
+Glute Bridge|Glutes|legs|w
+Kabel-Kickbacks|Glutes|legs|w
+Abduktoren-Maschine|Glutes|legs|w
 Wadenheben|Waden|legs|w
 Wadenheben sitzend|Waden|legs|w
 Wadenheben an der Beinpresse|Waden|legs|w
@@ -703,9 +706,9 @@ L-Sit|Bauch|core|t
 Front Lever|Rücken|pull|t`;
 const CATALOG = CAT_RAW.split("\n").map(l => { const [name, group, pattern, m] = l.split("|"); return {name, group, pattern, m}; });
 const CATMAP = new Map(CATALOG.map(e => [key(e.name), e]));
-const PATTERN_FOR_GROUP = {Brust:"push", Rücken:"pull", Schultern:"push", Bizeps:"pull", Trizeps:"push", Beine:"legs", Waden:"legs", Bauch:"core"};
+const PATTERN_FOR_GROUP = {Brust:"push", Rücken:"pull", Schultern:"push", Bizeps:"pull", Trizeps:"push", Beine:"legs", Glutes:"legs", Waden:"legs", Bauch:"core"};
 /* alte Kategorien (Arme, Core) auf die neuen abbilden */
-function normGroup(g, pattern){ if(g === "Core") return "Bauch"; if(g === "Arme") return pattern === "pull" ? "Bizeps" : "Trizeps"; return g; }
+function normGroup(g, pattern){ if(g === "Core") return "Bauch"; if(g === "Po") return "Glutes"; if(g === "Arme") return pattern === "pull" ? "Bizeps" : "Trizeps"; return g; }
 function exInfo(name){
   const k = key(name);
   const c = (S.settings.customEx || []).find(e => key(e.name) === k);
@@ -716,7 +719,7 @@ function exInfo(name){
 }
 const isTime = name => exInfo(name).m === "t";
 /* Mittrainierte Muskelgruppen: Hauptgruppe zählt voll, Nebengruppen anteilig (½ oder ⅓) */
-const SEC_RAW = {"Bankdrücken": {"Trizeps": "t", "Schultern": "t"}, "Pausen-Bankdrücken": {"Trizeps": "t", "Schultern": "t"}, "Kurzhantel-Bankdrücken": {"Trizeps": "t", "Schultern": "t"}, "Schrägbankdrücken (LH)": {"Schultern": "h", "Trizeps": "t"}, "Schrägbankdrücken (KH)": {"Schultern": "h", "Trizeps": "t"}, "Dips": {"Trizeps": "t", "Schultern": "t"}, "Liegestütze": {"Trizeps": "t", "Schultern": "t"}, "Enges Bankdrücken": {"Brust": "h", "Schultern": "t"}, "Schulterdrücken": {"Trizeps": "t"}, "Kurzhantel-Schulterdrücken": {"Trizeps": "t"}, "Handstand-Liegestütze": {"Trizeps": "t"}, "Push Press": {"Trizeps": "t", "Beine": "t"}, "Klimmzüge": {"Bizeps": "h"}, "Chin-ups": {"Bizeps": "h"}, "Einarmiger Klimmzug": {"Bizeps": "h"}, "Latziehen": {"Bizeps": "t"}, "Muscle-Ups": {"Bizeps": "t", "Trizeps": "t", "Brust": "t"}, "Langhantelrudern": {"Bizeps": "t", "Schultern": "t"}, "Kurzhantelrudern": {"Bizeps": "t", "Schultern": "t"}, "Kabelrudern": {"Bizeps": "t", "Schultern": "t"}, "T-Bar-Rudern": {"Bizeps": "t", "Schultern": "t"}, "Face Pulls": {"Rücken": "t"}, "Reverse Flys": {"Rücken": "t"}, "Kreuzheben": {"Beine": "h"}, "Sumo-Kreuzheben": {"Beine": "h"}, "Defizit-Kreuzheben": {"Beine": "h"}, "Rumänisches Kreuzheben": {"Rücken": "t"}, "Atlas Stone": {"Beine": "h", "Bizeps": "t"}, "Power Clean": {"Rücken": "h", "Schultern": "t"}, "Umsetzen und Stoßen": {"Schultern": "h", "Rücken": "t", "Trizeps": "t"}, "Reißen": {"Rücken": "h", "Schultern": "h"}, "Überkopfkniebeuge": {"Schultern": "t", "Bauch": "t"}, "Kettlebell Swings": {"Rücken": "t"}, "Farmer's Walk": {"Rücken": "h"}, "Front Lever": {"Bauch": "h"}, "L-Sit": {"Trizeps": "t"}};
+const SEC_RAW = {"Bankdrücken": {"Trizeps": "t", "Schultern": "t"}, "Pausen-Bankdrücken": {"Trizeps": "t", "Schultern": "t"}, "Kurzhantel-Bankdrücken": {"Trizeps": "t", "Schultern": "t"}, "Schrägbankdrücken (LH)": {"Schultern": "h", "Trizeps": "t"}, "Schrägbankdrücken (KH)": {"Schultern": "h", "Trizeps": "t"}, "Dips": {"Trizeps": "t", "Schultern": "t"}, "Liegestütze": {"Trizeps": "t", "Schultern": "t"}, "Enges Bankdrücken": {"Brust": "h", "Schultern": "t"}, "Schulterdrücken": {"Trizeps": "t"}, "Kurzhantel-Schulterdrücken": {"Trizeps": "t"}, "Handstand-Liegestütze": {"Trizeps": "t"}, "Push Press": {"Trizeps": "t", "Beine": "t"}, "Klimmzüge": {"Bizeps": "h"}, "Chin-ups": {"Bizeps": "h"}, "Einarmiger Klimmzug": {"Bizeps": "h"}, "Latziehen": {"Bizeps": "t"}, "Muscle-Ups": {"Bizeps": "t", "Trizeps": "t", "Brust": "t"}, "Langhantelrudern": {"Bizeps": "t", "Schultern": "t"}, "Kurzhantelrudern": {"Bizeps": "t", "Schultern": "t"}, "Kabelrudern": {"Bizeps": "t", "Schultern": "t"}, "T-Bar-Rudern": {"Bizeps": "t", "Schultern": "t"}, "Face Pulls": {"Rücken": "t"}, "Reverse Flys": {"Rücken": "t"}, "Kreuzheben": {"Beine": "h", "Glutes": "h"}, "Sumo-Kreuzheben": {"Beine": "h", "Glutes": "h"}, "Defizit-Kreuzheben": {"Beine": "h", "Glutes": "h"}, "Rumänisches Kreuzheben": {"Rücken": "t", "Glutes": "h"}, "Atlas Stone": {"Beine": "h", "Bizeps": "t", "Glutes": "t"}, "Power Clean": {"Rücken": "h", "Schultern": "t", "Glutes": "t"}, "Umsetzen und Stoßen": {"Schultern": "h", "Rücken": "t", "Trizeps": "t"}, "Reißen": {"Rücken": "h", "Schultern": "h"}, "Überkopfkniebeuge": {"Schultern": "t", "Bauch": "t", "Glutes": "t"}, "Kettlebell Swings": {"Rücken": "t", "Glutes": "h"}, "Farmer's Walk": {"Rücken": "h"}, "Front Lever": {"Bauch": "h"}, "L-Sit": {"Trizeps": "t"}, "Kniebeugen": {"Glutes": "h"}, "Pausen-Kniebeugen": {"Glutes": "h"}, "Frontkniebeugen": {"Glutes": "t"}, "Beinpresse": {"Glutes": "t"}, "Ausfallschritte": {"Glutes": "h"}, "Bulgarian Split Squats": {"Glutes": "h"}, "Pistol Squats": {"Glutes": "t"}, "Hip Thrust": {"Beine": "t"}, "Glute Bridge": {"Beine": "t"}};
 const SEC_MAP = new Map(Object.entries(SEC_RAW).map(([n, d]) => [key(n), Object.fromEntries(Object.entries(d).map(([g, f]) => [g, f === "h" ? 0.5 : 1/3]))]));
 const fracTxt = f => f >= 0.49 ? "½" : "⅓";
 function secOf(name){
@@ -798,6 +801,7 @@ function ingest(docs){
   b.sort((a,b) => a.date.localeCompare(b.date));
   S.workouts = w; S.plans = p; S.bw = b;
   if(settings) S.settings = {weeklyGoal:3, formula:"epley", customEx:[], ...settings};
+  migrateGroupNames();
   applyTheme();
   if(!DB.activeAdopted){
     DB.activeAdopted = true;
@@ -2564,6 +2568,15 @@ async function addCustom(){
   saveSettings();
   choosePicked(name);
 }
+/* Umbenennung der Muskelgruppe „Po“ in „Glutes“ in gespeicherten eigenen Übungen und Anpassungen */
+function migrateGroupNames(){
+  const fixSec = sec => { if(sec && sec.Po != null){ sec.Glutes = sec.Po; delete sec.Po; return true; } return false; };
+  let changed = false;
+  for(const c of (S.settings.customEx || [])){ if(c.group === "Po"){ c.group = "Glutes"; changed = true; } if(fixSec(c.sec)) changed = true; }
+  for(const ov of Object.values(S.settings.exOv || {})){ if(ov.group === "Po"){ ov.group = "Glutes"; changed = true; } if(fixSec(ov.sec)) changed = true; }
+  if(S.libGroup === "Po") S.libGroup = "Glutes";
+  if(changed){ try{ saveSettings(); }catch(e){} }
+}
 /* ---------- Dunkelmodus ---------- */
 const THEME_MQ = window.matchMedia ? matchMedia("(prefers-color-scheme: dark)") : null;
 function applyTheme(){
@@ -2952,7 +2965,7 @@ const BM_BACK = [
   ["Rücken", "M60,36 L67.5,40 C73.5,44 79.5,46.5 84,48.5 L60,82 L36,48.5 C40.5,46.5 46.5,44 52.5,40 Z", false],
   ["Schultern", "M45,46 C35,45.5 27.5,51 26,63.5 C30,66 34.5,64 37.2,60 C39,54 41.5,50 46,48 Z", true],
   ["Trizeps", "M26,66.5 C24,76 24,88 27,98 C31,99 34,98 36,96 C38,86 38,74 37.2,62.5 C33.5,65.5 29.5,66.8 26,66.5 Z", true],
-  ["Beine", "M42.5,125 C40,137 42,148.5 52,150.5 C57,150.5 59.3,146 59.5,140 L59.5,125 Z", true],
+  ["Glutes", "M42.5,125 C40,137 42,148.5 52,150.5 C57,150.5 59.3,146 59.5,140 L59.5,125 Z", true],
   ["Beine", "M42.5,152 C39.5,169 40,187 43,204 L55,204 C58,186 59,169 58.5,153.5 C52.5,154.5 46.5,154 42.5,152 Z", true],
   ["Waden", "M43,212 C39,222 40,236 45,247 L52.5,247 C56.5,236 57.5,222 54.5,212 Z", true]
 ];
@@ -3063,7 +3076,7 @@ function renderProg(){
 
   /* Muskelgruppen-Anteil & Balance */
   const share = Object.fromEntries(GROUPS.map(g => [g, 0])); let push = 0, pull = 0, upper = 0, lower = 0, totS = 0, rawS = 0;
-  for(const w of list) for(const ex of w.exercises){ const inf = exInfo(ex.name), n = ex.sets.filter(isWork).length; if(inf.group in share) rawS += n; for(const [g, f] of Object.entries(groupWeights(ex.name))) if(g in share){ share[g] += n * f; totS += n * f; } if(inf.pattern === "push") push += n; if(inf.pattern === "pull") pull += n; if(inf.group === "Beine" || inf.group === "Waden") lower += n; else if(inf.group !== "Bauch" && inf.group !== "Sonstige") upper += n; }
+  for(const w of list) for(const ex of w.exercises){ const inf = exInfo(ex.name), n = ex.sets.filter(isWork).length; if(inf.group in share) rawS += n; for(const [g, f] of Object.entries(groupWeights(ex.name))) if(g in share){ share[g] += n * f; totS += n * f; } if(inf.pattern === "push") push += n; if(inf.pattern === "pull") pull += n; if(inf.group === "Beine" || inf.group === "Waden" || inf.group === "Glutes") lower += n; else if(inf.group !== "Bauch" && inf.group !== "Sonstige") upper += n; }
   const pct = (a,b) => a+b ? Math.round(a/(a+b)*100) : 50;
   html += `<section class="card"><h3>Muskelgruppen-Anteil</h3>
     ${pieChart(GROUPS.map(g => ({label:g, v:share[g], color:GROUP_COL[g]})), totS, rawS)}
@@ -3122,7 +3135,7 @@ function renderProg(){
   v.innerHTML = html;
 }
 const CORE_LIFTS = ["Kniebeugen","Bankdrücken","Kreuzheben","Schulterdrücken","Klimmzüge","Dips"].sort((a,b) => a.localeCompare(b, "de"));
-const GROUP_COL = {Bauch:"#7d8590", Beine:"#2b8a4f", Bizeps:"#d9577a", Brust:"#8b7cf6", Rücken:"#2f7fc4", Schultern:"#e0962a", Trizeps:"#16a3b0", Waden:"#9a7b1c"};
+const GROUP_COL = {Bauch:"#7d8590", Beine:"#2b8a4f", Bizeps:"#d9577a", Brust:"#8b7cf6", Rücken:"#2f7fc4", Schultern:"#e0962a", Trizeps:"#16a3b0", Waden:"#9a7b1c", Glutes:"#1e3a8a"};
 function pieChart(parts, total, center){
   const fv = v => String(Math.round(v));
   if(!total) return `<p class="muted">In diesem Zeitraum gibt es noch keine Arbeitssätze.</p>`;
@@ -3239,7 +3252,7 @@ function hyperScore(P){
   const now = new Date();
 
   /* 1. Effektives Volumen (30) */
-  /* die 6 Hauptgruppen zählen immer (nicht trainiert = 0 Punkte), Bauch und Waden nur, wenn trainiert */
+  /* die 6 Hauptgruppen zählen immer (nicht trainiert = 0 Punkte), Bauch, Glutes und Waden nur, wenn trainiert */
   const sg = setsByGroup(list), trained = GROUPS.filter(g => MAIN5.includes(g) || sg[g] > 0);
   const perG = trained.map(g => { const a = sg[g]/nW; const sc = a < 10 ? a/10 : a <= 20 ? 1 : Math.max(0.7, 1 - (a-20)*0.03); return {g, a, sc}; });
   const volPts = perG.length ? 30 * avg(perG.map(x => x.sc)) : 0;
@@ -3367,7 +3380,7 @@ function renderHsInfo(){
   ${h ? `<section class="card" style="background:var(--soft);border-color:var(--soft)"><h3>Deine Empfehlungen</h3>${h.recs.length ? h.recs.map(r => `<div class="recrow">${icon("right")}<span>${esc(r)}</span></div>`).join("") : `<p class="muted">Alles im grünen Bereich. Mach weiter so!</p>`}</section>
   <section class="card"><h3>Deine Werte</h3>${h.pillars.map(p => `<div><div class="row"><b>${esc(p.name)}</b><b>${fmt(p.pts,0)}/${p.max}</b></div><span class="small">${esc(p.detail)}</span></div>`).join("")}</section>` : ""}
   <section class="card"><h3>Die 5 Säulen</h3>
-    <div><b>Effektives Volumen (30)</b><br><span class="small">Arbeitssätze pro Woche je Muskelgruppe, mittrainierte Muskeln anteilig. Brust, Rücken, Schultern, Bizeps, Trizeps und Beine zählen immer (nicht trainiert = 0), Bauch und Waden nur, wenn du sie trainierst. 10–20 Sätze geben volle Punkte, weniger anteilig (z. B. 5 Sätze = halbe Punkte). Über 20 gibt es pro Satz 3 % Abzug wegen unnötiger Ermüdung, höchstens 30 %.</span></div>
+    <div><b>Effektives Volumen (30)</b><br><span class="small">Arbeitssätze pro Woche je Muskelgruppe, mittrainierte Muskeln anteilig. Brust, Rücken, Schultern, Bizeps, Trizeps und Beine zählen immer (nicht trainiert = 0), Bauch, Glutes und Waden nur, wenn du sie trainierst. 10–20 Sätze geben volle Punkte, weniger anteilig (z. B. 5 Sätze = halbe Punkte). Über 20 gibt es pro Satz 3 % Abzug wegen unnötiger Ermüdung, höchstens 30 %.</span></div>
     <div><b>Progressive Overload (25)</b><br><span class="small">Vergleicht deine durchschnittliche Leistung pro Einheit in den letzten 2 Wochen mit dem Durchschnitt der 2–6 Wochen davor (geschätztes 1RM oder Tonnage je Übung). Gesteigert = 1RM mindestens +1 % oder Tonnage mindestens +3 %; gesunken = beides mehr als 3 % darunter. Steigerung bei mindestens der Hälfte der Übungen = 25, Stagnation = 12, Leistungsabfall = 0–5.</span></div>
     <div><b>Intensität & Ausbelastung (20)</b><br><span class="small">Anteil der Sätze bei 65–85 % deines 1RM und, falls geloggt, mit 1–3 RIR.</span></div>
     <div><b>Frequenz & Konsistenz (15)</b><br><span class="small">Wochenziel erreicht und Brust, Rücken, Schultern, Bizeps, Trizeps und Beine im Schnitt mindestens 1,5× pro Woche trainiert (eine Einheit zählt ab 2 Sätzen, mittrainierte Muskeln anteilig). Die laufende Woche zählt erst, wenn dein Wochenziel erreicht ist.</span></div>
