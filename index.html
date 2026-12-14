@@ -640,7 +640,7 @@ html[data-theme="dark"] .bmleg2 .t1{background:#4a4285}html[data-theme="dark"] .
 
 <script>
 /* Trainingslog · GitHub-Version */
-const APP_VERSION = "2026-12-14 (34)";
+const APP_VERSION = "2026-12-14 (35)";
 window.addEventListener("error", e => showFatal(e.message + (e.lineno ? " (Zeile " + e.lineno + ")" : "")));
 window.addEventListener("unhandledrejection", e => showFatal(String(e.reason && e.reason.message || e.reason)));
 function showFatal(msg){
@@ -937,13 +937,17 @@ function loadOf(s, name, date){
 }
 /* 1RM eines Satzes. Körpergewichtsübungen: mit der GESAMTEN bewegten Last rechnen
    (Körpergewicht × Anteil + Zusatzgewicht), sonst wird das 1RM bei Zusatzgewicht viel zu niedrig.
-   Beispiel 80 kg Körpergewicht, Klimmzüge 8 × +20 kg: Epley (100 kg × 1,267) = 126,7 kg gesamt → +46,7 kg Zusatz.
+   Die Formeln schätzen bei Körpergewichtsübungen erfahrungsgemäß zu hoch, darum werden pauschal 6 kg abgezogen
+   (nur wenn mehr als 1 Wiederholung geschafft wurde – ein echter 1er bleibt exakt).
+   Beispiel 80 kg Körpergewicht, Klimmzüge 8 × +20 kg: Epley 100 kg × 1,267 = 126,7 kg − 6 = 120,7 kg gesamt → +40,7 kg Zusatz.
    Ohne bekanntes Körpergewicht gibt es für Körpergewichtsübungen kein 1RM (null). */
+const BW_1RM_CORR = 6;
 function e1rmOf(s, name, date){
   const f = bwFactor(name);
   if(!f) return e1rm(s.w, s.r);
   const bw = bwOn(date); if(!bw) return null;
-  return e1rm(bw * f + (s.w > 0 ? s.w : 0), s.r);
+  const e = e1rm(bw * f + (s.w > 0 ? s.w : 0), s.r);
+  return e != null && s.r > 1 ? e - BW_1RM_CORR : e;
 }
 /* Anteil des Körpergewichts an einem Datum (für „1RM als Zusatzgewicht“) */
 function bwPart(name, date){ const f = bwFactor(name), bw = f ? bwOn(date) : null; return bw ? bw * f : 0; }
@@ -4336,7 +4340,7 @@ function renderDD(){
       <div class="seg">${Object.entries(M).map(([k,v]) => `<button class="${d.metric===k?"on":""}" data-act="dd-metric" data-m="${k}" style="padding:0 4px;font-size:13px">${({w:"Max.", a:"Ø kg"})[k] ? `<span class="lg">${v[0]}</span><span class="sh" aria-hidden="true">${({w:"Max.", a:"Ø kg"})[k]}</span>` : v[0]}</button>`).join("")}</div>
       <div class="row"><h3>${mLabel}</h3><div class="seg" style="width:auto"><button class="${d.gran==="s"?"on":""}" data-act="dd-gran" data-g="s">Einheit</button><button class="${d.gran==="w"?"on":""}" data-act="dd-gran" data-g="w">Woche</button></div></div>
       ${chart("dd", pts, {...ddTimeOpts(d, ddLead(d, allS, field, d.gran === "w" ? (aggSum ? "sum" : aggMax ? "max" : "avg") : null)), fmt:f, trendFmt:tf, trendUnit: d.gran === "w" ? "Woche" : "Einheit", tick:v => field === "vol" ? (v >= 10000 ? fmt(v/1000,0)+"t" : fmt(v,0)) : field === "best1x" ? (v > 0 ? "+" : "") + fmt(v,0) : fmt(v,0), type: field === "vol" ? "bar" : "line", aria:mLabel + " im Verlauf"})}
-      <span class="small">${bwEx ? `Körpergewichtsübung: 1RM aus Körpergewicht${bwFactor(d.name) < 1 ? ` (${fmt(bwFactor(d.name)*100,0)} %)` : ""} + Zusatzgewicht nach ${S.settings.formula === "brzycki" ? "Brzycki" : "Epley"}, angezeigt als Zusatzgewicht für 1 Wiederholung. Ohne Körpergewicht-Eintrag gibt es nur Wiederholungen und Volumen.` : `1RM nach ${S.settings.formula === "brzycki" ? "Brzycki" : "Epley"}. Intensität = Ø Arbeitsgewicht in % deines besten geschätzten 1RM bis zu diesem Tag.`}</span>
+      <span class="small">${bwEx ? `Körpergewichtsübung: 1RM aus Körpergewicht${bwFactor(d.name) < 1 ? ` (${fmt(bwFactor(d.name)*100,0)} %)` : ""} + Zusatzgewicht nach ${S.settings.formula === "brzycki" ? "Brzycki" : "Epley"}, abzüglich 6 kg, angezeigt als Zusatzgewicht für 1 Wiederholung. Ohne Körpergewicht-Eintrag gibt es nur Wiederholungen und Volumen.` : `1RM nach ${S.settings.formula === "brzycki" ? "Brzycki" : "Epley"}. Intensität = Ø Arbeitsgewicht in % deines besten geschätzten 1RM bis zu diesem Tag.`}</span>
     </section>`;
     /* „PRs nach Wiederholungen“ und „Max-Gewicht-Historie“ entfernt (auf Wunsch) */
   }
