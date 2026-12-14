@@ -640,7 +640,7 @@ html[data-theme="dark"] .bmleg2 .t1{background:#4a4285}html[data-theme="dark"] .
 
 <script>
 /* Trainingslog · GitHub-Version */
-const APP_VERSION = "2026-12-14 (32)";
+const APP_VERSION = "2026-12-14 (34)";
 window.addEventListener("error", e => showFatal(e.message + (e.lineno ? " (Zeile " + e.lineno + ")" : "")));
 window.addEventListener("unhandledrejection", e => showFatal(String(e.reason && e.reason.message || e.reason)));
 function showFatal(msg){
@@ -935,6 +935,18 @@ function loadOf(s, name, date){
   if(!f) return ext;
   const bw = bwOn(date); return (bw ? bw*f : 0) + ext;
 }
+/* 1RM eines Satzes. Körpergewichtsübungen: mit der GESAMTEN bewegten Last rechnen
+   (Körpergewicht × Anteil + Zusatzgewicht), sonst wird das 1RM bei Zusatzgewicht viel zu niedrig.
+   Beispiel 80 kg Körpergewicht, Klimmzüge 8 × +20 kg: Epley (100 kg × 1,267) = 126,7 kg gesamt → +46,7 kg Zusatz.
+   Ohne bekanntes Körpergewicht gibt es für Körpergewichtsübungen kein 1RM (null). */
+function e1rmOf(s, name, date){
+  const f = bwFactor(name);
+  if(!f) return e1rm(s.w, s.r);
+  const bw = bwOn(date); if(!bw) return null;
+  return e1rm(bw * f + (s.w > 0 ? s.w : 0), s.r);
+}
+/* Anteil des Körpergewichts an einem Datum (für „1RM als Zusatzgewicht“) */
+function bwPart(name, date){ const f = bwFactor(name), bw = f ? bwOn(date) : null; return bw ? bw * f : 0; }
 /* Einseitige Übungen (einarmig/einbeinig): Wiederholungen gelten pro Seite, das Volumen zählt doppelt */
 function isUni(name){
   if(!name) return false;
@@ -1031,9 +1043,10 @@ function exSessions(name, list = S.workouts){
     const sets = [];
     for(const ex of w.exercises) if(key(ex.name) === k) sets.push(...ex.sets.filter(isWork));
     if(!sets.length) continue;
-    let best1 = null, maxW = null, vol = 0, reps = 0, bestT = null, totT = 0, maxR = null, extVol = 0, extReps = 0;
+    let best1 = null, maxW = null, vol = 0, reps = 0, bestT = null, totT = 0, maxR = null, extVol = 0, extReps = 0, totR = 0;
     for(const s of sets){
-      const e = e1rm(s.w, s.r); if(e != null && (best1 == null || e > best1)) best1 = e;
+      if(s.r > 0) totR += s.r;
+      const e = e1rmOf(s, name, w.date); if(e != null && (best1 == null || e > best1)) best1 = e;
       if(s.w > 0 && (maxW == null || s.w > maxW)) maxW = s.w;
       if(s.r > 0 && (maxR == null || s.r > maxR)) maxR = s.r;
       const sv = setVol(s, name, w.date); vol += sv; if(sv > 0) reps += s.r;
@@ -1042,7 +1055,8 @@ function exSessions(name, list = S.workouts){
     }
     if(best1 != null) runBest = Math.max(runBest, best1);
     const avgW = reps ? vol/reps : null, extAvg = extReps ? extVol/extReps : null;
-    out.push({ date:w.date, wid:w.id, sets, best1, maxW, maxR, vol, reps, avgW, bestT, totT, intensity: (extAvg && runBest) ? extAvg/runBest*100 : null });
+    const best1x = best1 != null && bwFactor(name) ? best1 - bwPart(name, w.date) : null;
+    out.push({ date:w.date, wid:w.id, sets, best1, best1x, maxW, maxR, totR: totR || null, vol, reps, avgW, bestT, totT, intensity: (extAvg && runBest) ? extAvg/runBest*100 : null });
   }
   return out;
 }
@@ -1058,7 +1072,8 @@ function lastFor(name, excludeId, gym = curGym()){
 function setText(s, name){
   const t = isTime(name);
   if(t) return (s.t ? fmtSec(s.t) : "–") + (s.w > 0 ? ` +${fmt(s.w)} kg` : "");
-  if(s.w > 0 && s.r) return `${fmt(s.w)} × ${fmt(s.r,0)}`;
+  if(s.w > 0 && s.r) return `${bwFactor(name) ? "+" : ""}${fmt(s.w)} × ${fmt(s.r,0)}`;
+  if(s.r && bwFactor(name)) return `${fmt(s.r,0)} Wdh.`;
   if(s.r) return `${fmt(s.r,0)} Wdh.`;
   return s.w ? `${fmt(s.w)} kg` : "–";
 }
@@ -1203,7 +1218,7 @@ function badgeCtx(list = S.workouts){
     let pMax = null, pE1 = null, pT = null, lastPR = null, repMap = new Map(), prevDate = null, bestBeforeGap = 0;
     const ses = [];
     for(const x of arr){
-      const mW = Math.max(0, ...x.sets.map(s => s.w || 0)), e1 = Math.max(0, ...x.sets.map(s => e1rm(s.w, s.r) || 0)), mT = Math.max(0, ...x.sets.map(s => s.t || 0));
+      const mW = Math.max(0, ...x.sets.map(s => s.w || 0)), e1 = Math.max(0, ...x.sets.map(s => e1rmOf(s, x.name, x.date) || 0)), mT = Math.max(0, ...x.sets.map(s => s.t || 0));
       ses.push({date:x.date, mW, e1});
       let wPR = false, rPR = false;
       if(pMax != null){
@@ -1584,7 +1599,7 @@ function trendText(id){
   const flat = Math.abs(t.slope*(t.x1 - t.x0)) < Math.max(range*0.15, Math.abs(avg(vals))*0.01);
   const dir = flat ? "stabil" : t.slope > 0 ? "steigend" : "fallend";
   const unit = c.o.trendUnit || "Schritt";
-  return `<span class="trendtxt"><i class="lg-line"></i>Verlauf <i class="lg-trend"></i>Trend: <b>${dir}</b>${flat ? "" : ` (${t.slope > 0 ? "+" : "−"}${esc(c.o.fmt(Math.abs(t.slope)))} pro ${esc(unit)})`}</span>`;
+  return `<span class="trendtxt">${c.o.trendTextOnly ? "" : `<i class="lg-line"></i>Verlauf <i class="lg-trend"></i>`}Trend: <b>${dir}</b>${flat ? "" : ` (${t.slope > 0 ? "+" : "−"}${esc((c.o.trendFmt || c.o.fmt)(Math.abs(t.slope)))} pro ${esc(unit)})`}</span>`;
 }
 function capText(id){ const c = CH[id], p = c.pts[selIdx(id)]; if(!p) return ""; return `${esc(p.label)}: <b>${p.y == null ? "–" : (c.o.capFmt || c.o.fmt)(p.y)}</b>${p.sub ? " · " + esc(p.sub) : ""}${p.wid && S.workouts.some(w => w.id === p.wid) ? ` <button class="link caplink" data-act="chart-open" data-id="${esc(p.wid)}">Training öffnen ›</button>` : ""}`; }
 function openWorkoutFromChart(wid){
@@ -1676,11 +1691,11 @@ function chartSVG(id){
       g += `<line x1="${PL}" x2="${CW-PR}" y1="${z}" y2="${z}" style="stroke:var(--ink)" stroke-width="1.2" opacity=".55"/>`;
       g = g.replace(/<text([^>]*)>([+−-]?)([^<]*%)<\/text>/g, (m, at, sg, rest) => sg === "+" ? `<text${at.replace(/style="fill:[^"]*"/, 'style="fill:var(--ok)"')}>${sg}${rest}</text>` : sg ? `<text${at.replace(/style="fill:[^"]*"/, 'style="fill:var(--danger)"')}>${sg}${rest}</text>` : m);
     }
-    g += `<path d="${smoothPath(P)}" fill="none" stroke="#b2a6fa" stroke-width="${o.thin ? 1.3 : 1.7}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    g += `<path d="${smoothPath(P)}" fill="none" stroke="${o.trendTextOnly ? "#6d5ce8" : "#b2a6fa"}" stroke-width="${o.trendTextOnly ? 2.2 : o.thin ? 1.3 : 1.7}" stroke-linejoin="round" stroke-linecap="round"/>`;
     if(idx.length <= 40 && !o.noDots) idx.forEach(i => { if(i === sel) return; const pc = o.ptColor ? o.ptColor(pts[i].y) : "#b2a6fa"; g += `<circle cx="${X(i).toFixed(1)}" cy="${Y(pts[i].y).toFixed(1)}" r="2.4" fill="${pc}"/>`; });
   }
   /* Trendlinie: kräftig in Lila */
-  const tr = o.noTrend ? null : trendOf(pts);
+  const tr = o.noTrend || o.trendTextOnly ? null : trendOf(pts);
   if(tr){ const P2 = tr.xs.map((x, j) => [X(x), Math.max(PT, Math.min(CHH-PB, Y(tr.fit[j])))]); g += `<path d="${smoothPath(P2)}" fill="none" stroke="#6d5ce8" stroke-width="${o.thin ? 2.5 : 3.2}" stroke-linecap="round" stroke-linejoin="round"/>`; }
   /* ausgewählter Punkt */
   if(o.type !== "bar" && pts[sel] && pts[sel].y != null){ const pc = o.ptColor ? o.ptColor(pts[sel].y) : "#6d5ce8"; g += `<circle cx="${X(sel).toFixed(1)}" cy="${Y(pts[sel].y).toFixed(1)}" r="5" style="fill:var(--surface)" stroke="${pc}" stroke-width="2"/>`; }
@@ -1875,7 +1890,7 @@ function workoutIntensity(w, list = S.workouts){
 }
 function histBest1(name, excludeId){
   let b = 0; const k = key(name);
-  for(const w of gymList(name, curGym())){ if(w.id === excludeId) continue; for(const ex of w.exercises) if(key(ex.name) === k) for(const s of ex.sets) if(isWork(s)){ const e = e1rm(s.w, s.r) || 0; if(e > b) b = e; } }
+  for(const w of gymList(name, curGym())){ if(w.id === excludeId) continue; for(const ex of w.exercises) if(key(ex.name) === k) for(const s of ex.sets) if(isWork(s)){ const e = e1rmOf(s, name, w.date) || 0; if(e > b) b = e; } }
   return b || null;
 }
 /* Intensitätszonen: 30–64 % Kraftausdauer (blau), 65–84 % Hypertrophie (grün), 85–100 % Maximalkraft (orange) */
@@ -2293,8 +2308,8 @@ function priorRepsAt(name, excludeId, skipSet, wt){
 }
 function priorBest(name, excludeId, skipSet){
   const k = key(name); let e1 = 0, w = 0, t = 0, has = false;
-  for(const wk of gymList(name, curGym())){ if(wk.id === excludeId) continue; for(const ex of wk.exercises) if(key(ex.name) === k) for(const s of ex.sets) if(isWork(s)){ has = true; const e = e1rm(s.w, s.r) || 0; if(e > e1) e1 = e; if(s.w > w) w = s.w; if(s.t > t) t = s.t; } }
-  for(const ex of S.active.exercises) if(key(ex.name) === k) for(const s of ex.sets) if(s !== skipSet && s.done && isWork(s)){ const sw = num(s.w), sr = num(s.r), st = parseTime(s.t); const e = e1rm(sw, sr) || 0; if(e > e1) e1 = e; if(sw > w) w = sw; if(st > t) t = st; }
+  for(const wk of gymList(name, curGym())){ if(wk.id === excludeId) continue; for(const ex of wk.exercises) if(key(ex.name) === k) for(const s of ex.sets) if(isWork(s)){ has = true; const e = e1rmOf(s, name, wk.date) || 0; if(e > e1) e1 = e; if(s.w > w) w = s.w; if(s.t > t) t = s.t; } }
+  for(const ex of S.active.exercises) if(key(ex.name) === k) for(const s of ex.sets) if(s !== skipSet && s.done && isWork(s)){ const sw = num(s.w), sr = num(s.r), st = parseTime(s.t); const e = e1rmOf({w:sw, r:sr}, name, S.active.date || todayStr()) || 0; if(e > e1) e1 = e; if(sw > w) w = sw; if(st > t) t = st; }
   return {e1, w, t, has};
 }
 async function toggleDone(i, j){
@@ -2314,9 +2329,9 @@ async function toggleDone(i, j){
       if(pb.has){
         if(t){ const st = parseTime(s.t); if(st > pb.t){ s.pr = true; celebrate(`${ex.name}: ${fmtSec(st)} – länger als je zuvor.`); } }
         else {
-          const sw = num(s.w), sr = num(s.r), e = e1rm(sw, sr);
+          const sw = num(s.w), sr = num(s.r), e = e1rmOf({w:sw, r:sr}, ex.name, S.active.date || todayStr()), bp = bwPart(ex.name, S.active.date || todayStr());
           if(sw > pb.w){ s.pr = true; celebrate(`${ex.name}: ${fmt(sw)} kg – dein schwerstes Gewicht.`); }
-          else if(e && e > pb.e1 + 0.05){ s.pr = true; celebrate(`${ex.name}: geschätztes 1RM jetzt ${fmt(e)} kg.`); }
+          else if(e && e > pb.e1 + 0.05){ s.pr = true; celebrate(bp ? `${ex.name}: geschätztes 1RM jetzt ${e - bp >= 0 ? "+" : "−"}${fmt(Math.abs(e - bp))} kg Zusatzgewicht.` : `${ex.name}: geschätztes 1RM jetzt ${fmt(e)} kg.`); }
           else { const pr = priorRepsAt(ex.name, S.active.editId, s, sw); if(pr != null && sr > pr){ s.pr = true; celebrate(`${ex.name}: ${sw > 0 ? fmt(sw) + " kg" : "Körpergewicht"} × ${sr} – mehr Wiederholungen als je zuvor mit diesem Gewicht.`); } }
         }
       }
@@ -3756,7 +3771,7 @@ function bestInWindow(name, from, to, gym){
   for(const w of (gym === undefined ? S.workouts : gymList(name, gym))){
     const d = parseD(w.date); if(d < from || d > to) continue;
     let se = 0, st = 0, stt = 0, has = false;
-    for(const ex of w.exercises) if(key(ex.name) === key(name)) for(const s of ex.sets) if(isWork(s)){ has = true; const e = e1rm(s.w, s.r) || 0; if(e > se) se = e; st += setVol(s, name, w.date); if((s.t||0) > stt) stt = s.t; }
+    for(const ex of w.exercises) if(key(ex.name) === key(name)) for(const s of ex.sets) if(isWork(s)){ has = true; const e = e1rmOf(s, name, w.date) || 0; if(e > se) se = e; st += setVol(s, name, w.date); if((s.t||0) > stt) stt = s.t; }
     if(!has) continue;
     n++; e1s.push(se); tons.push(st); e1 = Math.max(e1, se); ton = Math.max(ton, st); t = Math.max(t, stt);
   }
@@ -3899,7 +3914,7 @@ function strengthIndex(P){
     const b = bucketOf(w.date);
     for(const ex of w.exercises){
       if(isTime(ex.name)) continue;
-      let best = 0; for(const st of ex.sets) if(isWork(st)){ const e = e1rm(st.w, st.r) || 0; if(e > best) best = e; }
+      let best = 0; for(const st of ex.sets) if(isWork(st)){ const e = e1rmOf(st, ex.name, w.date) || 0; if(e > best) best = e; }
       if(!best) continue;
       const k = key(ex.name) + (isMachine(ex.name) ? "|" + (w.gym || "") : "");
       if(!base.has(k)) base.set(k, best);
@@ -4236,7 +4251,7 @@ document.addEventListener("change", e => {
 });
 
 /* ---------- Übungsstatistik (Deep Dive) ---------- */
-function ddTimeOpts(d, lead){ const P = d.period || "all", ps = periodStart(P); return {timeX:true, noDots:true, thin:true, smartAxis:true, period:P, inset: P === "1m" ? 0 : 8, lead, t0: ps ? ps.getTime() : undefined, t1: parseD(todayStr()).getTime()}; }
+function ddTimeOpts(d, lead){ const P = d.period || "all", ps = periodStart(P); return {timeX:true, noDots:true, thin:true, trendTextOnly:true, smartAxis:true, period:P, inset: P === "1m" ? 0 : 8, lead, t0: ps ? ps.getTime() : undefined, t1: parseD(todayStr()).getTime()}; }
 /* Wert der Kalenderwoche vor dem 1-Monats-Zeitraum (für den Linienstart an der y-Achse) */
 function ddLead(d, allS, field, agg){
   if((d.period || "all") !== "1m") return null;
@@ -4248,7 +4263,7 @@ function ddLead(d, allS, field, agg){
 }
 function openStats(name){
   if(S.active && S.tab === "train" && S.trainView !== "finish"){ S.settings.statsUses = (S.settings.statsUses || 0) + 1; saveSettings(); }
-  S.dd ={name, metric: isTime(name) ? "t" : "e1", gran:"s", period:"all"}; openSheet(renderDD); }
+  S.dd ={name, metric: isTime(name) ? "t" : bwFactor(name) ? "mr" : "e1", gran:"s", period:"all"}; openSheet(renderDD); }
 function renderDD(){
   const d = S.dd; if(!d) return "";
   /* Geräteübung: Werte pro Gym (Standard: zuletzt genutztes Gym) */
@@ -4279,36 +4294,49 @@ function renderDD(){
     const allBest = Math.max(0, ...ss.map(s => s.best1 || 0));
     /* Kennzahlen über alle Einheiten: geschätztes 1RM, Maximalgewicht, Top-3-Wiederholungsrekorde */
     const allSets = allS.flatMap(s => s.sets.map(x => ({...x, date:s.date, wid:s.wid})));
-    const wSets = allSets.filter(x => x.w > 0 && x.r > 0).map(x => ({...x, e: e1rm(x.w, x.r) || x.w}));
+    const bwEx = bwFactor(d.name) > 0;
+    const wSets = allSets.filter(x => (bwEx || x.w > 0) && x.r > 0).map(x => ({...x, e: e1rmOf(x, d.name, x.date) || (bwEx ? x.r : x.w)}));
+    const sgnKg = v => `${v >= 0 ? "+" : "−"}${fmt(Math.abs(v))} kg`;
     const best1All = Math.max(0, ...allS.map(s => s.best1 || 0)), best1S = allS.find(s => (s.best1 || 0) === best1All);
     const maxSet = wSets.reduce((b, x) => !b || x.w > b.w || (x.w === b.w && x.r > b.r) ? x : b, null);
     const ch = prevS && last.best1 && prevS.best1 ? last.best1 - prevS.best1 : null;
     let top = [];
     if(wSets.length){ const seen = new Set(); for(const x of [...wSets].sort((a, b) => b.e - a.e || b.w - a.w)){ if(seen.has(x.r)) continue; seen.add(x.r); top.push(x); if(top.length === 3) break; } }
     else { top = [...allSets].filter(x => x.r > 0).sort((a, b) => b.r - a.r).slice(0, 3); }
-    html += `<div class="tiles two">
+    if(bwEx){
+      const bx = allS.filter(s => s.best1x != null), bS = bx.reduce((b, s) => !b || s.best1 > b.best1 ? s : b, null);
+      const rS = allSets.filter(x => x.r > 0).reduce((b, x) => !b || x.r > b.r || (x.r === b.r && (x.w || 0) > (b.w || 0)) ? x : b, null);
+      html += `<div class="tiles two">
+        <div class="tile acc"><span class="n">${bS ? sgnKg(bS.best1x) : "–"}</span><span class="t">${bS ? `1RM als Zusatzgewicht · ${esc(fmtShort(bS.date))}` : "1RM: trag dein Körpergewicht ein"}</span>${bS ? `<span class="d small">gesamt ${fmt(bS.best1)} kg inkl. ${fmt(bwPart(d.name, bS.date))} kg Körpergewicht</span>` : ""}</div>
+        <div class="tile"><span class="n">${rS ? fmt(rS.r,0) + " Wdh." : "–"}</span><span class="t">Meiste Wiederholungen${rS ? " · " + esc(fmtShort(rS.date)) : ""}</span>${rS ? `<span class="d small">${rS.w > 0 ? "mit +" + fmt(rS.w) + " kg" : "nur Körpergewicht"}</span>` : ""}</div>
+      </div>`;
+    } else html += `<div class="tiles two">
       <div class="tile acc"><span class="n">${best1All ? fmt(best1All) + " kg" : "–"}</span><span class="t">1RM geschätzt (Bestwert${best1S ? " · " + esc(fmtShort(best1S.date)) : ""})</span>${last.best1 ? `<span class="d small">aktuell ${fmt(last.best1)} kg${ch != null ? ` <span class="${ch >= 0 ? "up" : "down"}">(${ch >= 0 ? "+" : ""}${fmt(ch)})</span>` : ""}</span>` : ""}</div>
       <div class="tile"><span class="n">${maxSet ? fmt(maxSet.w) + " kg" : "–"}</span><span class="t">Maximalgewicht${maxSet ? " · " + esc(fmtShort(maxSet.date)) : ""}</span>${maxSet ? `<span class="d small">${fmt(maxSet.r,0)} ${plural(maxSet.r,"Wiederholung","Wiederholungen")}</span>` : ""}</div>
-    </div>
-    <section class="card"><h3>Wiederholungsrekorde</h3>
-      ${top.length ? `<div class="toprecs">${top.map((x, i) => `<button class="toprec" data-act="chart-open" data-id="${esc(x.wid)}"><span class="trank">${i+1}</span><span class="tval">${x.w > 0 ? fmt(x.w) + " kg" : "Körpergewicht"} × ${fmt(x.r,0)} Wdh.</span><span class="small">${esc(fmtDate(x.date,{day:"numeric",month:"short",year:"2-digit"}))}${x.e && x.w > 0 ? ` · 1RM ${fmt(x.e)} kg` : ""}</span></button>`).join("")}</div>
-      <span class="small">Deine stärksten Sätze, bewertet nach geschätztem 1RM, je Wiederholungszahl einer. Tippen öffnet das Training.</span>` : `<p class="muted">Noch keine Sätze mit Gewicht und Wiederholungen.</p>`}
+    </div>`;
+    html += `<section class="card"><h3>Wiederholungsrekorde</h3>
+      ${top.length ? `<div class="toprecs">${top.map((x, i) => `<button class="toprec" data-act="chart-open" data-id="${esc(x.wid)}"><span class="trank">${i+1}</span><span class="tval">${bwEx ? `${x.w > 0 ? "+" + fmt(x.w) + " kg × " : ""}${fmt(x.r,0)} Wdh.` : `${x.w > 0 ? fmt(x.w) + " kg" : "Körpergewicht"} × ${fmt(x.r,0)} Wdh.`}</span><span class="small">${esc(fmtDate(x.date,{day:"numeric",month:"short",year:"2-digit"}))}${bwEx ? (bwPart(d.name, x.date) && e1rmOf(x, d.name, x.date) ? ` · 1RM ${sgnKg(x.e - bwPart(d.name, x.date))} Zusatz` : "") : x.e && x.w > 0 ? ` · 1RM ${fmt(x.e)} kg` : ""}</span></button>`).join("")}</div>
+      <span class="small">Deine stärksten Sätze, bewertet nach geschätztem 1RM${bwEx ? " (Körpergewicht + Zusatzgewicht)" : ""}, je Wiederholungszahl einer. Tippen öffnet das Training.</span>` : `<p class="muted">Noch keine Sätze mit Gewicht und Wiederholungen.</p>`}
     </section>`;
     html += periodSeg;
     if(!ss.length) return html + noPeriodData;
-    const M = {e1:["1RM","best1",v => fmt(v,1)+" kg"], w:["Max-Gewicht","maxW",v => fmt(v,1)+" kg"], v:["Volumen","vol",fmtKg], i:["Intensität","intensity",v => fmt(v,0)+" %"], a:["Ø kg/Wdh.","avgW",v => fmt(v,1)+" kg"]};
-    const [mLabel, field, f] = M[d.metric] || M.e1;
+    const M = bwEx
+      ? Object.assign({mr:["Max. Wdh.","maxR",v => fmt(v,0)+" Wdh.",v => fmt(v,1)+" Wdh."], tr:["Gesamt-Wdh.","totR",v => fmt(v,0)+" Wdh.",v => fmt(v,1)+" Wdh."]}, ss.some(s => s.best1x != null) ? {e1:["1RM","best1x",v => sgnKg(v) + " Zusatz",v => fmt(v,1)+" kg"]} : {}, {v:["Volumen","vol",fmtKg]})
+      : {e1:["1RM","best1",v => fmt(v,1)+" kg"], w:["Max-Gewicht","maxW",v => fmt(v,1)+" kg"], v:["Volumen","vol",fmtKg], i:["Intensität","intensity",v => fmt(v,0)+" %"], a:["Ø kg/Wdh.","avgW",v => fmt(v,1)+" kg"]};
+    if(!M[d.metric]) d.metric = Object.keys(M)[0];
+    const [mLabel, field, f, tf] = M[d.metric];
+    const aggMax = ["best1","maxW","maxR","best1x"].includes(field), aggSum = field === "vol" || field === "totR";
     let pts;
     if(d.gran === "w"){
       const wk = new Map();
       for(const s of ss){ const k = ymd(weekStart(parseD(s.date))); const c = wk.get(k) || {vals:[], vol:0, n:0, bestV:-Infinity, wid:null}; c.n++; if(field === "vol") c.vol += s.vol; else if(s[field] != null) c.vals.push(s[field]); const sv = field === "vol" ? s.vol : s[field]; if(sv != null && sv > c.bestV){ c.bestV = sv; c.wid = s.wid; } wk.set(k, c); }
-      pts = [...wk.entries()].map(([k,c]) => ({label:"KW "+isoWeek(parseD(k)), t:Math.min(Date.now(), addDays(parseD(k), 3).getTime()), y: field === "vol" ? c.vol : (c.vals.length ? (field === "best1" || field === "maxW" ? Math.max(...c.vals) : avg(c.vals)) : null), sub: c.n + " " + plural(c.n,"Einheit","Einheiten"), wid: c.wid}));
+      pts = [...wk.entries()].map(([k,c]) => ({label:"KW "+isoWeek(parseD(k)), t:Math.min(Date.now(), addDays(parseD(k), 3).getTime()), y: field === "vol" ? c.vol : (c.vals.length ? (aggMax ? Math.max(...c.vals) : aggSum ? c.vals.reduce((a, b) => a + b, 0) : avg(c.vals)) : null), sub: c.n + " " + plural(c.n,"Einheit","Einheiten"), wid: c.wid}));
     } else pts = ss.map(s => ({label:fmtShort(s.date), t:parseD(s.date).getTime(), y:s[field], sub: s.sets.filter(x => x.r).map(x => setText(x, d.name)).join(", "), wid:s.wid}));
     html += `<section class="card">
       <div class="seg">${Object.entries(M).map(([k,v]) => `<button class="${d.metric===k?"on":""}" data-act="dd-metric" data-m="${k}" style="padding:0 4px;font-size:13px">${({w:"Max.", a:"Ø kg"})[k] ? `<span class="lg">${v[0]}</span><span class="sh" aria-hidden="true">${({w:"Max.", a:"Ø kg"})[k]}</span>` : v[0]}</button>`).join("")}</div>
       <div class="row"><h3>${mLabel}</h3><div class="seg" style="width:auto"><button class="${d.gran==="s"?"on":""}" data-act="dd-gran" data-g="s">Einheit</button><button class="${d.gran==="w"?"on":""}" data-act="dd-gran" data-g="w">Woche</button></div></div>
-      ${chart("dd", pts, {...ddTimeOpts(d, ddLead(d, allS, field, d.gran === "w" ? (field === "vol" ? "sum" : field === "best1" || field === "maxW" ? "max" : "avg") : null)), fmt:f, trendUnit: d.gran === "w" ? "Woche" : "Einheit", tick:v => field === "vol" ? (v >= 10000 ? fmt(v/1000,0)+"t" : fmt(v,0)) : fmt(v,0), type: field === "vol" ? "bar" : "line", aria:mLabel + " im Verlauf"})}
-      <span class="small">1RM nach ${S.settings.formula === "brzycki" ? "Brzycki" : "Epley"}. Intensität = Ø Arbeitsgewicht in % deines besten geschätzten 1RM bis zu diesem Tag.</span>
+      ${chart("dd", pts, {...ddTimeOpts(d, ddLead(d, allS, field, d.gran === "w" ? (aggSum ? "sum" : aggMax ? "max" : "avg") : null)), fmt:f, trendFmt:tf, trendUnit: d.gran === "w" ? "Woche" : "Einheit", tick:v => field === "vol" ? (v >= 10000 ? fmt(v/1000,0)+"t" : fmt(v,0)) : field === "best1x" ? (v > 0 ? "+" : "") + fmt(v,0) : fmt(v,0), type: field === "vol" ? "bar" : "line", aria:mLabel + " im Verlauf"})}
+      <span class="small">${bwEx ? `Körpergewichtsübung: 1RM aus Körpergewicht${bwFactor(d.name) < 1 ? ` (${fmt(bwFactor(d.name)*100,0)} %)` : ""} + Zusatzgewicht nach ${S.settings.formula === "brzycki" ? "Brzycki" : "Epley"}, angezeigt als Zusatzgewicht für 1 Wiederholung. Ohne Körpergewicht-Eintrag gibt es nur Wiederholungen und Volumen.` : `1RM nach ${S.settings.formula === "brzycki" ? "Brzycki" : "Epley"}. Intensität = Ø Arbeitsgewicht in % deines besten geschätzten 1RM bis zu diesem Tag.`}</span>
     </section>`;
     /* „PRs nach Wiederholungen“ und „Max-Gewicht-Historie“ entfernt (auf Wunsch) */
   }
