@@ -204,8 +204,8 @@ svg.i{width:20px;height:20px;flex:none}
 .done{width:44px;height:40px;border:1px solid var(--line);border-radius:10px;background:#fff;color:#c9ccd3;display:flex;align-items:center;justify-content:center;padding:0;position:relative}
 .done.on{background:var(--accent);border-color:var(--accent);color:#fff}
 .set.warm .done.on{background:#9aa0aa;border-color:#9aa0aa}
-.done .pr{position:absolute;top:-7px;right:-7px;width:20px;height:20px;border-radius:50%;background:#f5b400;color:#3a2a00;display:flex;align-items:center;justify-content:center}
-.done .pr svg{width:12px;height:12px}
+.done.on.prd{background:#f5b400;border-color:#e0a300;color:#3a2a00}
+.done.on.prd svg{width:20px;height:20px}
 .exbtns{display:flex;gap:8px;flex-wrap:wrap}
 .recrow{display:flex;gap:8px;align-items:flex-start;font-size:15px;line-height:1.4}
 .recrow svg{width:16px;height:16px;flex:none;margin-top:3px;color:var(--accent-text)}
@@ -503,6 +503,7 @@ html[data-theme="dark"] .set.warm input{border-color:#3a3f48}
 html[data-theme="dark"] .set.isdone input{background:var(--donein)}
 html[data-theme="dark"] .done{background:var(--donein);color:#555b66}
 html[data-theme="dark"] .done.on{background:var(--accent);color:#fff}
+html[data-theme="dark"] .done.on.prd{background:#f5b400;border-color:#f5b400;color:#2a1f00}
 html[data-theme="dark"] .set.warm .done.on{background:#5d636e;border-color:#5d636e}
 html[data-theme="dark"] .seg{background:#22262d}
 html[data-theme="dark"] .seg button.on{background:#383d47;color:var(--ink);box-shadow:none}
@@ -640,7 +641,7 @@ html[data-theme="dark"] .bmleg2 .t1{background:#4a4285}html[data-theme="dark"] .
 
 <script>
 /* Trainingslog · GitHub-Version */
-const APP_VERSION = "V14.12.2026.22.03.37";
+const APP_VERSION = "V15.12.2026.12.36.40";
 window.addEventListener("error", e => showFatal(e.message + (e.lineno ? " (Zeile " + e.lineno + ")" : "")));
 window.addEventListener("unhandledrejection", e => showFatal(String(e.reason && e.reason.message || e.reason)));
 function showFatal(msg){
@@ -1850,9 +1851,9 @@ function celebrate(txt){
   $("#pr-icon").innerHTML = icon("trophy"); $("#pr-txt").textContent = txt;
   const p = $("#prpop"); p.classList.remove("on"); void p.offsetWidth; p.classList.add("on");
   try{ navigator.vibrate && navigator.vibrate([40,60,40]); }catch(e){}
-  /* schließt sich nach 2 Sekunden automatisch (kurzes Ausblenden am Ende) */
+  /* schließt sich nach 1,2 Sekunden automatisch (inkl. kurzem Ausblenden am Ende) */
   clearTimeout(prT); p.classList.remove("out");
-  prT = setTimeout(() => { p.classList.add("out"); prT = setTimeout(() => p.classList.remove("on", "out"), 250); }, 1750);
+  prT = setTimeout(() => { p.classList.add("out"); prT = setTimeout(() => p.classList.remove("on", "out"), 250); }, 950);
 }
 
 /* =========================================================
@@ -2266,14 +2267,14 @@ function exCard(ex, i){
   const rows = ex.sets.map((s, j) => {
     const lab = s.type === "w" ? "W" : s.type === "d" ? "D" : String(++n);
     const cls = s.type === "w" ? "warm" : "";
-    const f1 = `<input data-i="${i}" data-j="${j}" data-f="w" inputmode="decimal" placeholder="${esc(s.hw || "–")}" value="${esc(s.w)}" aria-label="${t ? "Zusatzgewicht" : "Gewicht"} Satz ${lab}">`;
+    const f1 = `<input data-i="${i}" data-j="${j}" data-f="w" inputmode="decimal" enterkeyhint="next" placeholder="${esc(s.hw || "–")}" value="${esc(s.w)}" aria-label="${t ? "Zusatzgewicht" : "Gewicht"} Satz ${lab}">`;
     const f2 = t
       ? `<input data-i="${i}" data-j="${j}" data-f="t" inputmode="numeric" placeholder="${esc(s.ht || "Sek.")}" value="${esc(s.t)}" aria-label="Sekunden Satz ${lab}">`
       : `<input data-i="${i}" data-j="${j}" data-f="r" inputmode="numeric" placeholder="${esc(s.hr || "–")}" value="${esc(s.r)}" aria-label="Wiederholungen Satz ${lab}">`;
     return `<div class="swrap" data-kind="set" data-i="${i}" data-j="${j}"><button class="sdel" data-act="swipe-del" data-i="${i}" data-j="${j}" tabindex="-1" aria-hidden="true">${icon("trash")} Löschen</button><div class="set swc ${cls} ${ic} ${s.done ? "isdone" : ""}">
       <button class="badge ${s.type === "w" ? "w" : s.type === "d" ? "d" : ""}" data-act="set-menu" data-i="${i}" data-j="${j}" aria-label="Satz ${lab}: Art ändern oder löschen">${lab}</button>
       ${f1}${f2}${t ? "" : (s.type === "w" ? `<span></span>` : rirBtn(s, i, j, lab))}${t ? "" : `<span class="pct" id="pct-${i}-${j}">${pctCell(s, ref)}</span>`}
-      <button class="done ${s.done ? "on" : ""}" data-act="done" data-i="${i}" data-j="${j}" aria-label="Satz ${lab} erledigt" aria-pressed="${s.done}">${icon("check")}${s.pr ? `<span class="pr">${icon("trophy")}</span>` : ""}</button>
+      <button class="done ${s.done ? "on" : ""} ${s.done && s.pr ? "prd" : ""}" data-act="done" data-i="${i}" data-j="${j}" aria-label="Satz ${lab} erledigt${s.pr ? ", neuer Rekord" : ""}" aria-pressed="${s.done}">${s.done && s.pr ? icon("trophy") : icon("check")}</button>
     </div></div>`;
   }).join("");
   return `<div class="swrap card-w" data-kind="card" data-i="${i}" data-handle=".exhead, .hint, .lastnote, .sethead"><button class="sdel" data-act="swipe-del-ex" data-i="${i}" tabindex="-1" aria-hidden="true">${icon("trash")} Übung entfernen</button><section class="card ex swc ${inSS ? "ss" : ""}">
@@ -2301,8 +2302,34 @@ $("#v-train").addEventListener("input", e => {
   const ex = a.exercises[i]; if(!ex) return;
   if(f === "exnote"){ ex.note = t.value; touchActive(); return; }
   const s = ex.sets[+t.dataset.j]; if(!s) return;
-  s[f] = t.value; touchActive();
+  t._typed = true; s[f] = t.value; touchActive();
+  /* automatisch weiter: Gewicht fertig → Wiederholungs- bzw. Zeitfeld desselben Satzes.
+     „Fertig“ heißt: eine Nachkommastelle getippt (z. B. 82,5) oder so viele Stellen wie die Vorgabe (z. B. 85 bei Vorgabe 80). */
+  if(f === "w"){
+    const v = t.value.trim(), ref = String(t._old != null ? t._old : (s.hw || "")).trim();
+    const done = /[.,]\d$/.test(v) || (ref && !/[.,]$/.test(v) && v.replace(",", ".").length >= ref.replace(",", ".").length && !/[.,]/.test(ref));
+    if(done){ const nx = document.querySelector(`#v-train input[data-i="${i}"][data-j="${t.dataset.j}"][data-f="r"], #v-train input[data-i="${i}"][data-j="${t.dataset.j}"][data-f="t"]`); if(nx && nx.value === "") nx.focus(); }
+  }
   if(f === "w"){ const el = document.getElementById(`pct-${i}-${t.dataset.j}`); if(el) el.innerHTML = pctCell(s, histBest1(ex.name, a.editId)); }
+});
+/* Eingabe in Satzfeldern: Beim Antippen eines Feldes mit Wert wird der Wert zum grauen Platzhalter und das Feld leer.
+   Was du tippst, ersetzt ihn also (kein „8085“ mehr). Verlässt du das Feld ohne Eingabe, bleibt der alte Wert stehen. */
+$("#v-train").addEventListener("keydown", e => {
+  const t = e.target; if(e.key !== "Enter" || !t.matches || !t.matches("input[data-f=w]")) return;
+  const nx = document.querySelector(`#v-train input[data-i="${t.dataset.i}"][data-j="${t.dataset.j}"][data-f="r"], #v-train input[data-i="${t.dataset.i}"][data-j="${t.dataset.j}"][data-f="t"]`);
+  if(nx){ e.preventDefault(); nx.focus(); }
+});
+$("#v-train").addEventListener("focusin", e => {
+  const t = e.target; if(!t.matches || !t.matches("input[data-f=w], input[data-f=r], input[data-f=t]")) return;
+  t._ph = t.placeholder; t._typed = false;
+  if(t.value !== ""){ t._old = t.value; t.placeholder = t.value; t.value = ""; } else t._old = null;
+});
+$("#v-train").addEventListener("focusout", e => {
+  const t = e.target; if(!t.matches || !t.matches("input[data-f=w], input[data-f=r], input[data-f=t]")) return;
+  if(!t._typed && t._old != null) t.value = t._old;
+  else if(t._typed && t.value === "" && t._old != null){ t.value = t._old; t.dispatchEvent(new Event("input", {bubbles:true})); }
+  if(t._ph != null) t.placeholder = t._ph;
+  t._old = null; t._typed = false;
 });
 /* Meiste Wiederholungen bisher mit diesem Gewicht oder schwerer (für Wiederholungs-PR) */
 function priorRepsAt(name, excludeId, skipSet, wt){
@@ -2329,6 +2356,12 @@ async function toggleDone(i, j){
     const okVal = t ? parseTime(s.t) : num(s.r);
     if(!okVal){ toast(t ? "Trag zuerst die Zeit in Sekunden ein." : "Trag zuerst die Wiederholungen ein."); return; }
     s.done = true; s.pr = false;
+    /* nächster Satz ohne Werte und ohne Vorgabe vom letzten Mal: die Werte dieses Satzes grau vorschlagen */
+    const nx = ex.sets[j+1];
+    if(nx && !nx.done && nx.type === s.type && nx.w === "" && (nx.r === "" || nx.r == null) && (nx.t === "" || nx.t == null) && !nx.hw && !nx.hr && !nx.ht){
+      nx.hw = String(s.w || ""); if(t) nx.ht = String(s.t || ""); else nx.hr = String(s.r || "");
+      if((nx.rir === "" || nx.rir == null) && s.rir !== "" && s.rir != null) nx.rir = s.rir;
+    }
     if(isWork(s)){
       const pb = priorBest(ex.name, S.active.editId, s);
       if(pb.has){
@@ -2409,13 +2442,15 @@ function delSet(i, j){
     if(!row){ if(!(e.target.closest && e.target.closest(".swrap .sdel"))) closeOpen(); return; }
     const wrap = row.parentElement; closeOpen(wrap);
     const off = wrap.dataset.kind === "card" ? -190 : -110;
-    sw = {wrap, row, off, x:e.clientX, y:e.clientY, dx:0, base: wrap.classList.contains("open") ? off : 0, dir:null, id:e.pointerId};
+    const onInput = !!(e.target.closest && e.target.closest("input, textarea"));
+    if(onInput && e.target === document.activeElement){ sw = null; return; }  /* im gerade aktiven Feld nie wischen */
+    sw = {wrap, row, off, x:e.clientX, y:e.clientY, dx:0, base: wrap.classList.contains("open") ? off : 0, dir:null, id:e.pointerId, thr: onInput ? 22 : 8, ratio: onInput ? 2 : 1.2};
   }, true);
   document.addEventListener("pointermove", e => {
     if(!sw || e.pointerId !== sw.id) return;
     if(DRAG){ sw.row.style.transform = ""; sw.wrap.classList.remove("sw"); sw = null; return; }
     const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
-    if(!sw.dir){ if(Math.abs(dx) < 8 && Math.abs(dy) < 8) return; sw.dir = Math.abs(dx) > Math.abs(dy) * 1.2 ? "h" : "v"; if(sw.dir === "h"){ sw.wrap.classList.remove("anim"); sw.wrap.classList.add("sw"); const ae = document.activeElement; if(ae && ae.blur && sw.row.contains(ae)) ae.blur(); } }
+    if(!sw.dir){ if(Math.abs(dx) < sw.thr && Math.abs(dy) < sw.thr) return; sw.dir = Math.abs(dx) > Math.abs(dy) * sw.ratio ? "h" : "v"; if(sw.dir === "h"){ sw.wrap.classList.remove("anim"); sw.wrap.classList.add("sw"); const ae = document.activeElement; if(ae && ae.blur && sw.row.contains(ae)) ae.blur(); } }
     if(sw.dir !== "h") return;
     e.preventDefault();
     sw.dx = Math.min(0, sw.base + dx);
