@@ -616,6 +616,8 @@ html[data-theme="dark"] .bmleg2 .t1{background:#4a4285}html[data-theme="dark"] .
 .table td:last-child{text-align:right}
 .table tr:first-child td{border-top:0}
 @media (prefers-reduced-motion: reduce){*{animation:none!important;transition:none!important}}
+.updbar{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top, 0px) + 10px);z-index:80;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:14px;background:var(--surface);border:1px solid var(--accent);box-shadow:0 10px 30px rgba(22,24,29,.18)}
+.updbar>span{display:flex;flex-direction:column;gap:2px;min-width:0}.updbar b{font-size:15px}
 </style>
 <script>try{var t=localStorage.getItem("tl2-theme");if(t==="dark"||(t==="auto"&&matchMedia("(prefers-color-scheme: dark)").matches))document.documentElement.setAttribute("data-theme","dark");}catch(e){}</script>
 </head>
@@ -644,7 +646,7 @@ html[data-theme="dark"] .bmleg2 .t1{background:#4a4285}html[data-theme="dark"] .
 
 <script>
 /* Trainingslog · GitHub-Version */
-const APP_VERSION = "V30.12.2026.15.57.45";
+const APP_VERSION = "V30.12.2026.16.21.46";
 window.addEventListener("error", e => showFatal(e.message + (e.lineno ? " (Zeile " + e.lineno + ")" : "")));
 window.addEventListener("unhandledrejection", e => showFatal(String(e.reason && e.reason.message || e.reason)));
 function showFatal(msg){
@@ -4605,8 +4607,34 @@ async function init(){
     DB.local = lsGet("tl2-docs") || {};
     DB.activeAdopted = true;
     ingest(Object.entries(DB.local).map(([id,d]) => ({id, ...d})));
+    checkUpdate();
   }
 }
+/* ---------- Update-Prüfung (GitHub-Version) ----------
+   iPhones halten Web-Apps vom Home-Bildschirm oft im Zwischenspeicher, dann läuft nach einem Upload noch die alte Version.
+   Die App holt beim Start und beim Zurückkehren (höchstens alle 5 Minuten) die aktuelle Datei vom Server
+   (cache: "reload" erneuert dabei auch den Zwischenspeicher) und bietet bei einer neuen Version das Aktualisieren an.
+   Deine Daten und ein laufendes Training bleiben dabei erhalten. */
+let updLast = 0;
+async function checkUpdate(force){
+  if(location.protocol === "file:" || (!force && Date.now() - updLast < 300000)) return;
+  updLast = Date.now();
+  try{
+    const r = await fetch(location.pathname, {cache:"reload"});
+    if(!r.ok) return;
+    /* Muster zusammengesetzt, damit es nicht sich selbst im Quelltext findet */
+    const m = (await r.text()).match(new RegExp("const APP_" + "VERSION = \"(V[^\"]+)\";"));
+    if(m && m[1] !== APP_VERSION) showUpdateBar(m[1]);
+  }catch(e){}
+}
+function showUpdateBar(v){
+  if(document.getElementById("updbar")) return;
+  const d = document.createElement("div"); d.id = "updbar"; d.className = "updbar"; d.setAttribute("role", "status");
+  d.innerHTML = `<span><b>Neue Version verfügbar</b><span class="small">${esc(v)}</span></span><button class="btn primary sm" id="upd-go">Aktualisieren</button>`;
+  document.body.appendChild(d);
+  d.querySelector("#upd-go").addEventListener("click", () => { d.querySelector("#upd-go").textContent = "Lädt …"; location.reload(); });
+}
+document.addEventListener("visibilitychange", () => { if(document.visibilityState === "visible" && DB.mode === "local") checkUpdate(); });
 init();
 </script>
 </body>
